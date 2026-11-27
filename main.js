@@ -1172,7 +1172,11 @@ var PomodoroPlugin = class extends import_obsidian2.Plugin {
       }
     });
     if (this.app.workspace) {
-      this.activateSidebarView();
+      // onload выполняется до готовности раскладки: rightSplit может быть null,
+      // getRightLeaf падает с "Cannot read properties of null (reading 'children')".
+      this.app.workspace.onLayoutReady(() => {
+        this.activateSidebarView();
+      });
     }
   }
   async onunload() {
@@ -1305,21 +1309,24 @@ ${validated.warnings.join("\n")}`, 8e3);
   // Activate sidebar view
   async activateSidebarView() {
     const { workspace } = this.app;
-    let leaf = null;
-    const leaves = workspace.getLeavesOfType(VIEW_TYPE_POMODORO);
-    if (leaves.length > 0) {
-      leaf = leaves[0];
-    } else {
-      leaf = workspace.getRightLeaf(false);
-      if (leaf) {
+    if (!workspace) return;
+    try {
+      let leaf = null;
+      const leaves = workspace.getLeavesOfType(VIEW_TYPE_POMODORO);
+      if (leaves.length > 0) {
+        leaf = leaves[0];
+      } else {
+        leaf = workspace.getRightLeaf(false);
+        if (!leaf) leaf = workspace.getLeftLeaf(false);
+        if (!leaf) return;
         await leaf.setViewState({
           type: VIEW_TYPE_POMODORO,
           active: true
         });
       }
-    }
-    if (leaf) {
-      workspace.revealLeaf(leaf);
+      if (leaf) workspace.revealLeaf(leaf);
+    } catch (e) {
+      console.warn("[pomodoro] sidebar is not ready yet:", e);
     }
   }
   // Check for incomplete session on startup

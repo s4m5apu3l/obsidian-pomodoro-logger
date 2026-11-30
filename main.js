@@ -1171,13 +1171,12 @@ var PomodoroPlugin = class extends import_obsidian2.Plugin {
         this.activateSidebarView();
       }
     });
-    if (this.app.workspace) {
-      // onload выполняется до готовности раскладки: rightSplit может быть null,
-      // getRightLeaf падает с "Cannot read properties of null (reading 'children')".
-      this.app.workspace.onLayoutReady(() => {
+    this.app.workspace.onLayoutReady(() => {
+      // Правый сайдбар не открываем сами: только по команде или иконке плагина.
+      if (this.settings && this.settings.openSidebarOnStart) {
         this.activateSidebarView();
-      });
-    }
+      }
+    });
   }
   async onunload() {
     console.log("Unloading Enhanced Pomodoro Timer plugin");

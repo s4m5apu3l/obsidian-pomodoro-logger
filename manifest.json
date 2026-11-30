@@ -1,7 +1,7 @@
 {
 	"id": "obsidian-pomodoro-logger",
 	"name": "Pomodoro Logger",
-	"version": "2.0.1",
+	"version": "2.0.2",
 	"minAppVersion": "0.15.0",
 	"description": "A beautiful Pomodoro timer with session logging, statistics, and notifications. Track your focus sessions and analyze productivity.",
 	"author": "s4m5apu3l",

@@ -5,6 +5,7 @@ import { shimObsidianDom } from "../__test_helpers__/dom";
 
 const settings: BreathingSettings = {
 	breathsPerRound: 3,
+	progressiveBreaths: false,
 	inhaleSeconds: 1,
 	exhaleSeconds: 1,
 	retentionSeconds: null,
@@ -145,6 +146,19 @@ describe("BreathingPanel", () => {
 
 		expect(engine.getState().phase).toBe("idle");
 		expect(root.querySelector(".pmd-breath__phase")?.textContent).toBe("ready");
+	});
+
+	test("shows the last retention during the recovery breath", () => {
+		jest.useFakeTimers();
+		const { engine, root } = createPanel();
+		engine.start();
+		advance(6);
+		advance(5);
+
+		engine.finishHold();
+
+		expect(root.querySelector(".pmd-breath__meta")?.textContent).toContain("hold 5s");
+		engine.stop();
 	});
 
 	test("unsubscribes when destroyed", () => {

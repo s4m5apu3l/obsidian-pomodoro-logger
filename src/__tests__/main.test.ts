@@ -171,6 +171,7 @@ describe("PomodoroPlugin", () => {
 
 			await plugin.saveData({ timerState: incompleteState });
 			await plugin.onload();
+			await (plugin as any).recoverSessionOnce();
 
 			// Should have restored the timer (not cleared it)
 			expect(plugin.timerManager?.getState().taskName).toBe("Test Task");
@@ -227,6 +228,8 @@ describe("PomodoroPlugin", () => {
 
 			await plugin.onload();
 
+			await (plugin as any).recoverSessionOnce();
+
 			// Should have restored the timer
 			expect(plugin.timerManager?.getState().taskName).toBe("Incomplete Task");
 		});
@@ -250,6 +253,7 @@ describe("PomodoroPlugin", () => {
 			const writeSpy = jest.spyOn((plugin as any).app.vault.adapter, "write");
 
 			await plugin.onload();
+			await (plugin as any).recoverSessionOnce();
 
 			// Should have logged the stale session as incomplete
 			expect(writeSpy).toHaveBeenCalled();
@@ -275,6 +279,7 @@ describe("PomodoroPlugin", () => {
 
 			await plugin.saveData({ timerState: incompleteState });
 			await plugin.onload();
+			await (plugin as any).recoverSessionOnce();
 
 			// Notification should have been shown (we can't easily test this without mocking)
 			// but we can verify the manager exists
@@ -297,6 +302,7 @@ describe("PomodoroPlugin", () => {
 
 			await plugin.saveData({ timerState: incompleteState });
 			await plugin.onload();
+			await (plugin as any).recoverSessionOnce();
 
 			// Timer should be restored (state persists until timer completes/stops)
 			expect(plugin.timerManager?.getState().taskName).toBe("Clear Task");
@@ -469,12 +475,14 @@ describe("PomodoroPlugin", () => {
 				roundsCompleted: 3,
 				breathsCompleted: 90,
 				durationSeconds: 360,
+				retentionsSeconds: [45, 52, 60],
 			});
 
 			expect(appendSpy).toHaveBeenCalled();
 			const row = appendSpy.mock.calls[0][1] as string;
 			expect(row).toContain("| 2024-01-15 |");
 			expect(row).toContain("3 rounds");
+			expect(row).toContain("45/52/60s");
 			expect(row.endsWith("| completed | breathing |\n")).toBe(true);
 		});
 
@@ -638,6 +646,7 @@ describe("PomodoroPlugin", () => {
 			await plugin.saveData({ pendingSession: pending });
 
 			await plugin.onload();
+			await (plugin as any).recoverSessionOnce();
 
 			const data = await plugin.loadData();
 			expect(data.pendingSession).toBeUndefined();
@@ -693,7 +702,7 @@ describe("PomodoroPlugin", () => {
 		});
 
 		test("reveals an existing leaf instead of creating one", async () => {
-			const existingLeaf = { setViewState: jest.fn() };
+			const existingLeaf = { setViewState: jest.fn(), detach: jest.fn() };
 			const revealLeaf = jest.fn();
 			(plugin as any).app = {
 				vault: { adapter: mockVaultAdapter },
@@ -727,15 +736,39 @@ describe("PomodoroPlugin", () => {
 			await expect((plugin as any).openSidebar()).resolves.toBeUndefined();
 		});
 
-		test("reveals a restored leaf once the layout is ready", async () => {
-			const existingLeaf = { setViewState: jest.fn() };
-			const revealLeaf = jest.fn();
+		test("closes a restored sidebar when startup opening is off", async () => {
+			const existingLeaf = { setViewState: jest.fn(), detach: jest.fn() };
 			const layoutHandlers: Array<() => void> = [];
 			(plugin as any).app = {
 				vault: { adapter: mockVaultAdapter },
 				workspace: {
 					getLeavesOfType: () => [existingLeaf],
 					getRightLeaf: () => null,
+					revealLeaf: jest.fn(),
+					onLayoutReady: (callback: () => void) => {
+						layoutHandlers.push(callback);
+					},
+				},
+			};
+
+			await plugin.onload();
+			layoutHandlers.forEach((callback) => callback());
+
+			expect(existingLeaf.detach).toHaveBeenCalled();
+		});
+
+		test("opens the sidebar on startup when enabled", async () => {
+			await plugin.saveData({
+				settings: { ...DEFAULT_SETTINGS, openOnStartup: true },
+			});
+			const setViewState = jest.fn();
+			const revealLeaf = jest.fn();
+			const layoutHandlers: Array<() => void> = [];
+			(plugin as any).app = {
+				vault: { adapter: mockVaultAdapter },
+				workspace: {
+					getLeavesOfType: () => [],
+					getRightLeaf: () => ({ setViewState, detach: jest.fn() }),
 					revealLeaf,
 					onLayoutReady: (callback: () => void) => {
 						layoutHandlers.push(callback);
@@ -744,10 +777,12 @@ describe("PomodoroPlugin", () => {
 			};
 
 			await plugin.onload();
-			expect(revealLeaf).not.toHaveBeenCalled();
-
 			layoutHandlers.forEach((callback) => callback());
-			expect(revealLeaf).toHaveBeenCalledWith(existingLeaf);
+			await Promise.resolve();
+			await Promise.resolve();
+
+			expect(setViewState).toHaveBeenCalled();
+			expect(revealLeaf).toHaveBeenCalled();
 		});
 
 		test("switches the journal when the log path changes", async () => {

@@ -52,6 +52,16 @@ export class PomodoroSettingTab extends PluginSettingTab {
         }),
       );
 
+    new Setting(containerEl)
+      .setName("Open sidebar on startup")
+      .setDesc("Reveal the timer when Obsidian opens. Off keeps startup quiet.")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.openOnStartup).onChange(async (value) => {
+          this.plugin.settings.openOnStartup = value;
+          await this.plugin.saveSettings();
+        }),
+      );
+
     new Setting(containerEl).setName("Appearance").setHeading();
 
     new Setting(containerEl)
@@ -146,6 +156,22 @@ export class PomodoroSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }),
       );
+
+    new Setting(containerEl)
+      .setName("Progressive breaths")
+      .setDesc("Advanced variant: add ten breaths every round (30, 40, 50).")
+      .addToggle((toggle) =>
+        toggle
+          .setValue(this.plugin.settings.breathing.progressiveBreaths)
+          .onChange(async (value) => {
+            this.plugin.settings.breathing.progressiveBreaths = value;
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
+      .setName("Practice seated or lying down")
+      .setDesc("The method can cause light-headedness. Never practice in or near water, or while driving.");
 
     new Setting(containerEl).setName("Journal").setHeading();
 

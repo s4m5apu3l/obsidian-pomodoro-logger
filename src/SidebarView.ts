@@ -1,8 +1,8 @@
 import { ItemView, WorkspaceLeaf, setIcon, Notice } from "obsidian";
-import { BreathingStatistics, Statistics, TimerState, ViewMode } from "./types";
+import { BreathingStatistics, Statistics, ThemeId, TimerState, ViewMode } from "./types";
 import { validateTaskName, truncateTaskName } from "./validation";
 import { BreathingPanel } from "./BreathingPanel";
-import { applyTheme as applyThemeToElement, nextTheme } from "./ThemeManager";
+import { applyTheme as applyThemeToElement, THEMES } from "./ThemeManager";
 import { formatSecondsClock } from "./timeFormat";
 import type PomodoroPlugin from "./main";
 
@@ -17,6 +17,8 @@ export class SidebarView extends ItemView {
   private breathingBody: HTMLElement | null = null;
   private breathingPanel: BreathingPanel | null = null;
   private modeButtons: Partial<Record<ViewMode, HTMLButtonElement>> = {};
+  private themeBar: HTMLElement | null = null;
+  private themeChips = new Map<ThemeId, HTMLButtonElement>();
 
   private timerContainer: HTMLElement | null = null;
   private sessionBadge: HTMLElement | null = null;
@@ -58,6 +60,8 @@ export class SidebarView extends ItemView {
     this.breathingPanel?.destroy();
     this.breathingPanel = null;
 
+    await this.plugin.recoverSessionOnce();
+
     const container = this.containerEl.children[1] as HTMLElement;
     container.empty();
     container.addClass("pomodoro-sidebar");
@@ -65,6 +69,8 @@ export class SidebarView extends ItemView {
 
     this.applyTheme();
     this.renderHeader(container);
+    this.themeBar = container.createDiv({ cls: "pmd-themes pmd-themes--hidden" });
+    this.renderThemeBar(this.themeBar);
 
     const bodies = container.createDiv({ cls: "pmd-bodies" });
     this.focusBody = bodies.createDiv({ cls: "pmd-mode pmd-mode--focus" });
@@ -94,6 +100,7 @@ export class SidebarView extends ItemView {
     if (this.container) {
       applyThemeToElement(this.container, this.plugin.settings.theme);
     }
+    this.updateThemeChips();
   }
 
   private renderHeader(container: Element): void {
@@ -105,10 +112,54 @@ export class SidebarView extends ItemView {
 
     const themeButton = header.createEl("button", {
       cls: "pmd-theme",
-      attr: { title: "Change theme" },
+      attr: { title: "Choose theme" },
     }) as HTMLButtonElement;
     setIcon(themeButton, "palette");
-    themeButton.addEventListener("click", () => this.cycleTheme());
+    themeButton.addEventListener("click", () => this.toggleThemeBar());
+  }
+
+  private renderThemeBar(container: HTMLElement): void {
+    container.empty();
+    this.themeChips.clear();
+
+    THEMES.forEach((theme) => {
+      const chip = container.createEl("button", {
+        cls: "pmd-theme-chip",
+        attr: { title: theme.label, "data-pmd-theme-preview": theme.id },
+      }) as HTMLButtonElement;
+
+      chip.createDiv({ cls: "pmd-theme-chip__swatch" });
+      chip.createDiv({ cls: "pmd-theme-chip__name", text: theme.label });
+
+      chip.addEventListener("click", () => {
+        void this.selectTheme(theme.id);
+      });
+
+      this.themeChips.set(theme.id, chip);
+    });
+
+    this.updateThemeChips();
+  }
+
+  private toggleThemeBar(): void {
+    if (!this.themeBar) {
+      return;
+    }
+
+    const isHidden = this.themeBar.classList.contains("pmd-themes--hidden");
+    this.themeBar.toggleClass("pmd-themes--hidden", !isHidden);
+  }
+
+  private async selectTheme(theme: ThemeId): Promise<void> {
+    await this.plugin.setTheme(theme);
+    this.applyTheme();
+    this.themeBar?.addClass("pmd-themes--hidden");
+  }
+
+  private updateThemeChips(): void {
+    this.themeChips.forEach((chip, id) => {
+      chip.toggleClass("pmd-theme-chip--active", id === this.plugin.settings.theme);
+    });
   }
 
   private createModeButton(
@@ -135,11 +186,6 @@ export class SidebarView extends ItemView {
     (Object.keys(this.modeButtons) as ViewMode[]).forEach((key) => {
       this.modeButtons[key]?.toggleClass("pmd-mode-btn--active", key === mode);
     });
-  }
-
-  private cycleTheme(): void {
-    const theme = nextTheme(this.plugin.settings.theme);
-    void this.plugin.setTheme(theme);
   }
 
   private syncWithTimer(): void {

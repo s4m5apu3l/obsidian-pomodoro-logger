@@ -10,11 +10,11 @@ const PHASE_LABELS: Record<BreathingPhase, string> = {
 };
 
 const PHASE_HINTS: Record<BreathingPhase, string> = {
-  idle: "deep breaths, then hold",
-  inhale: "fill the belly",
-  exhale: "let go, no force",
-  hold: "hold after the last exhale, tap done",
-  recovery: "one deep breath, hold it",
+  idle: "sit or lie down. deep breaths, then hold.",
+  inhale: "deep into the belly",
+  exhale: "let go through the mouth, no force",
+  hold: "hold until you feel the urge to breathe, then tap done",
+  recovery: "one giant breath, hold it",
   complete: "session finished",
 };
 
@@ -101,6 +101,11 @@ export class BreathingPanel {
     this.stopButton = this.createButton(controls, "stop", "pmd-btn--ghost", () => {
       this.engine.stop();
     });
+
+    this.root.createDiv({
+      cls: "pmd-breath__safety",
+      text: "never in or near water, never while driving",
+    });
   }
 
   private createButton(
@@ -151,6 +156,9 @@ export class BreathingPanel {
     }
 
     if (state.phase === "recovery") {
+      if (state.lastRetentionSeconds > 0) {
+        return `hold ${state.lastRetentionSeconds}s · round ${state.round} / ${state.rounds}`;
+      }
       return `round ${state.round} / ${state.rounds}`;
     }
 

@@ -77,6 +77,20 @@ describe("validation", () => {
 			expect(validateSettings({ theme: "neon" as never }).settings.theme).toBe("carbon");
 		});
 
+		test("keeps booleans for startup opening and progressive breaths", () => {
+			const { settings } = validateSettings({
+				openOnStartup: true,
+				breathing: { progressiveBreaths: true },
+			});
+
+			expect(settings.openOnStartup).toBe(true);
+			expect(settings.breathing.progressiveBreaths).toBe(true);
+		});
+
+		test("defaults startup opening to off", () => {
+			expect(validateSettings({}).settings.openOnStartup).toBe(false);
+		});
+
 		test("sanitizes breathing settings", () => {
 			const { settings, warnings } = validateSettings({
 				breathing: {

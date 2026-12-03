@@ -25,6 +25,7 @@ function createPluginStub(viewRef: { current: SidebarView | null }) {
 		breathingEngine,
 		notificationManager,
 		saveSettings: jest.fn(async () => undefined),
+		recoverSessionOnce: jest.fn(async () => undefined),
 		setTheme: jest.fn(async (theme: PomodoroSettings["theme"]) => {
 			settings.theme = theme;
 			viewRef.current?.applyTheme();
@@ -92,15 +93,31 @@ describe("SidebarView", () => {
 		);
 	});
 
-	test("theme button cycles to the next theme", async () => {
+	test("theme button opens the picker and a chip applies a theme", async () => {
 		const { plugin, container } = await openView();
 		const themeButton = container.querySelector(".pmd-theme") as HTMLButtonElement;
+		const themeBar = container.querySelector(".pmd-themes") as HTMLElement;
 
 		themeButton.click();
+		expect(themeBar.classList.contains("pmd-themes--hidden")).toBe(false);
+
+		const lightChip = container.querySelector(
+			'[data-pmd-theme-preview="light"]',
+		) as HTMLButtonElement;
+		lightChip.click();
+		await Promise.resolve();
 		await Promise.resolve();
 
 		expect(plugin.settings.theme).toBe("light");
-		expect((container as HTMLElement).getAttribute("data-pmd-theme")).toBe("light");
+		expect(container.getAttribute("data-pmd-theme")).toBe("light");
+		expect(themeBar.classList.contains("pmd-themes--hidden")).toBe(true);
+		expect(lightChip.classList.contains("pmd-theme-chip--active")).toBe(true);
+	});
+
+	test("renders six theme chips", async () => {
+		const { container } = await openView();
+
+		expect(container.querySelectorAll(".pmd-theme-chip")).toHaveLength(6);
 	});
 
 	test("mode switch hides the focus body and shows breathing", async () => {

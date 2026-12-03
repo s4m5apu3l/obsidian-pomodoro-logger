@@ -13,6 +13,7 @@ export interface BreathingState {
   phaseProgress: number;
   phaseRemainingSeconds: number;
   holdSeconds: number;
+  lastRetentionSeconds: number;
 }
 
 export interface BreathingResult {
@@ -22,6 +23,7 @@ export interface BreathingResult {
   roundsCompleted: number;
   breathsCompleted: number;
   durationSeconds: number;
+  retentionsSeconds: number[];
 }
 
 export type BreathingUpdateListener = (state: BreathingState) => void;
@@ -44,6 +46,8 @@ export class BreathingEngine {
   private completedBreaths = 0;
   private startedAt: Date | null = null;
   private intervalId: number | null = null;
+  private retentionsSeconds: number[] = [];
+  private lastRetentionSeconds = 0;
 
   private updateListeners: BreathingUpdateListener[] = [];
   private phaseListeners: BreathingPhaseListener[] = [];
@@ -69,6 +73,8 @@ export class BreathingEngine {
     this.breath = 1;
     this.completedRounds = 0;
     this.completedBreaths = 0;
+    this.retentionsSeconds = [];
+    this.lastRetentionSeconds = 0;
     this.startedAt = new Date();
 
     this.enterPhase("inhale");
@@ -105,6 +111,7 @@ export class BreathingEngine {
       return;
     }
 
+    this.recordRetention();
     this.enterPhase("recovery");
   }
 
@@ -126,11 +133,12 @@ export class BreathingEngine {
       isPaused: this.isPaused,
       round: this.round,
       breath: this.breath,
-      breathsPerRound: this.settings.breathsPerRound,
+      breathsPerRound: this.targetBreaths(),
       rounds: this.settings.rounds,
       phaseProgress: this.phaseProgress(),
       phaseRemainingSeconds: this.phaseRemainingSeconds(),
       holdSeconds: this.holdSeconds(),
+      lastRetentionSeconds: this.lastRetentionSeconds,
     };
   }
 
@@ -183,7 +191,7 @@ export class BreathingEngine {
       case "exhale":
         if (elapsedMs >= this.settings.exhaleSeconds * 1000) {
           this.completedBreaths += 1;
-          if (this.breath >= this.settings.breathsPerRound) {
+          if (this.breath >= this.targetBreaths()) {
             this.enterPhase("hold");
           } else {
             this.breath += 1;
@@ -196,6 +204,7 @@ export class BreathingEngine {
           this.settings.retentionSeconds !== null &&
           elapsedMs >= this.settings.retentionSeconds * 1000
         ) {
+          this.recordRetention();
           this.enterPhase("recovery");
         }
         break;
@@ -237,6 +246,7 @@ export class BreathingEngine {
       roundsCompleted: this.completedRounds,
       breathsCompleted: this.completedBreaths,
       durationSeconds: Math.max(1, Math.round((finishedAt.getTime() - startedAt.getTime()) / 1000)),
+      retentionsSeconds: [...this.retentionsSeconds],
     };
   }
 
@@ -251,8 +261,28 @@ export class BreathingEngine {
     this.breath = 0;
     this.completedRounds = 0;
     this.completedBreaths = 0;
+    this.retentionsSeconds = [];
+    this.lastRetentionSeconds = 0;
     this.startedAt = null;
     this.emitUpdate();
+  }
+
+  // Official method: 30 deep breaths, then add ten breaths per round in the advanced variant
+  private targetBreaths(): number {
+    if (!this.settings.progressiveBreaths) {
+      return this.settings.breathsPerRound;
+    }
+
+    return Math.min(90, this.settings.breathsPerRound + (this.round - 1) * 10);
+  }
+
+  private recordRetention(): void {
+    if (this.phaseElapsedMs() === 0) {
+      return;
+    }
+
+    this.lastRetentionSeconds = Math.floor(this.phaseElapsedMs() / 1000);
+    this.retentionsSeconds.push(this.lastRetentionSeconds);
   }
 
   private enterPhase(phase: BreathingPhase): void {

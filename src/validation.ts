@@ -104,6 +104,10 @@ function validateBreathingSettings(raw: unknown, warnings: string[]): BreathingS
     result.soundCues = source.soundCues;
   }
 
+  if (typeof source.progressiveBreaths === "boolean") {
+    result.progressiveBreaths = source.progressiveBreaths;
+  }
+
   return result;
 }
 
@@ -144,6 +148,11 @@ export function validateSettings(settings: unknown): ValidatedSettings {
 
   const theme = isThemeId(source.theme) ? source.theme : DEFAULT_SETTINGS.theme;
 
+  const openOnStartup =
+    typeof source.openOnStartup === "boolean"
+      ? source.openOnStartup
+      : DEFAULT_SETTINGS.openOnStartup;
+
   return {
     settings: {
       workDuration,
@@ -151,6 +160,7 @@ export function validateSettings(settings: unknown): ValidatedSettings {
       soundEnabled,
       logFilePath,
       theme,
+      openOnStartup,
       breathing: validateBreathingSettings(source.breathing, warnings),
     },
     warnings,

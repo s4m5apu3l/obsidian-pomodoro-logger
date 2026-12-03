@@ -61,6 +61,7 @@ export default class PomodoroPlugin extends Plugin {
   private disposers: Array<() => void> = [];
   private isUnloading = false;
   private logFilePathInUse = "";
+  private recoveryDone = false;
 
   async onload() {
     await this.loadSettings();
@@ -115,11 +116,19 @@ export default class PomodoroPlugin extends Plugin {
 
     this.addSettingTab(new PomodoroSettingTab(this.app, this));
 
-    await this.checkIncompleteSession();
-
     if (this.app.workspace) {
-      this.revealExistingSidebarWhenReady();
+      this.applyStartupSidebarPreference();
     }
+  }
+
+  // Journal recovery reads and writes files, so it waits for the first sidebar open
+  async recoverSessionOnce(): Promise<void> {
+    if (this.recoveryDone) {
+      return;
+    }
+
+    this.recoveryDone = true;
+    await this.checkIncompleteSession();
   }
 
   async onunload() {
@@ -299,12 +308,14 @@ export default class PomodoroPlugin extends Plugin {
     }
 
     const minutes = Math.max(1, Math.round(result.durationSeconds / 60));
+    const retentions =
+      result.retentionsSeconds.length > 0 ? ` · ${result.retentionsSeconds.join("/")}s` : "";
     const session: SessionData = {
       date: formatIsoDate(result.startedAt),
       startTime: formatClockTime(result.startedAt),
       endTime: formatClockTime(result.finishedAt),
       duration: minutes,
-      taskName: `breathing · ${result.roundsCompleted} rounds`,
+      taskName: `breathing · ${result.roundsCompleted} rounds${retentions}`,
       status: result.status,
       sessionType: "breathing",
     };
@@ -350,21 +361,27 @@ export default class PomodoroPlugin extends Plugin {
     workspace.revealLeaf(leaf);
   }
 
-  // Reveal a sidebar restored by the workspace layout, never create one on load
-  private revealExistingSidebarWhenReady(): void {
-    const reveal = () => {
-      const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_POMODORO)[0];
-      if (leaf) {
-        this.app.workspace.revealLeaf(leaf);
+  // The plugin stays quiet on startup unless the user asks for the sidebar
+  private applyStartupSidebarPreference(): void {
+    const apply = () => {
+      const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_POMODORO);
+
+      if (this.settings.openOnStartup) {
+        if (leaves.length === 0) {
+          void this.openSidebar();
+        }
+        return;
       }
+
+      leaves.forEach((leaf) => leaf.detach());
     };
 
     if (typeof this.app.workspace.onLayoutReady === "function") {
-      this.app.workspace.onLayoutReady(reveal);
+      this.app.workspace.onLayoutReady(apply);
       return;
     }
 
-    reveal();
+    apply();
   }
 
   // Obsidian throws when the right split is unavailable, a failed onload disables the plugin

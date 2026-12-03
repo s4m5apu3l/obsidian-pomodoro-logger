@@ -40,6 +40,7 @@ export interface SessionData {
 
 export interface BreathingSettings {
   breathsPerRound: number;         // deep breaths before the hold
+  progressiveBreaths: boolean;     // add ten breaths every round (30, 40, 50)
   inhaleSeconds: number;           // paced inhale
   exhaleSeconds: number;           // relaxed exhale
   retentionSeconds: number | null; // null keeps the hold open until the user taps done
@@ -54,6 +55,7 @@ export interface PomodoroSettings {
   soundEnabled: boolean;     // default true
   logFilePath: string;       // default "pomodoro-log.md"
   theme: ThemeId;            // sidebar skin
+  openOnStartup: boolean;    // reveal the sidebar when Obsidian starts
   breathing: BreathingSettings;
 }
 
@@ -80,6 +82,7 @@ export interface NotificationSettings {
 
 export const DEFAULT_BREATHING: BreathingSettings = {
   breathsPerRound: 30,
+  progressiveBreaths: false,
   inhaleSeconds: 2,
   exhaleSeconds: 2,
   retentionSeconds: null,
@@ -94,5 +97,6 @@ export const DEFAULT_SETTINGS: PomodoroSettings = {
   soundEnabled: true,
   logFilePath: "pomodoro-log.md",
   theme: "carbon",
+  openOnStartup: false,
   breathing: { ...DEFAULT_BREATHING },
 };

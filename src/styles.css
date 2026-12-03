@@ -173,6 +173,76 @@
   display: none;
 }
 
+/* ── THEME PICKER ────────────────────────────── */
+
+.pmd-themes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 14px;
+  border-bottom: 1px solid var(--pmd-line);
+  background: var(--pmd-surface);
+}
+
+.pmd-themes--hidden {
+  display: none;
+}
+
+.pomodoro-sidebar .pmd-theme-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: transparent;
+  border: 1px solid var(--pmd-line);
+  border-radius: var(--pmd-radius);
+  box-shadow: none;
+  cursor: pointer;
+  transition: border-color var(--pmd-transition), transform var(--pmd-transition);
+}
+
+.pomodoro-sidebar .pmd-theme-chip:hover {
+  border-color: var(--pmd-muted);
+}
+
+.pomodoro-sidebar .pmd-theme-chip--active {
+  border-color: var(--pmd-accent);
+}
+
+.pmd-theme-chip__swatch {
+  display: block;
+  height: 22px;
+  border-radius: 4px;
+  background: linear-gradient(
+    135deg,
+    var(--chip-bg) 0%,
+    var(--chip-bg) 55%,
+    var(--chip-accent) 55%,
+    var(--chip-accent) 100%
+  );
+  border: 1px solid var(--pmd-line);
+}
+
+.pmd-theme-chip__name {
+  font-family: var(--pmd-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: lowercase;
+  color: var(--pmd-muted);
+  text-align: left;
+}
+
+.pomodoro-sidebar .pmd-theme-chip--active .pmd-theme-chip__name {
+  color: var(--pmd-accent);
+}
+
+.pmd-theme-chip[data-pmd-theme-preview="carbon"]   { --chip-bg: #0e0e0e; --chip-accent: #d4a574; }
+.pmd-theme-chip[data-pmd-theme-preview="light"]    { --chip-bg: #f7f4ef; --chip-accent: #a9713f; }
+.pmd-theme-chip[data-pmd-theme-preview="sand"]     { --chip-bg: #1a1510; --chip-accent: #d9a066; }
+.pmd-theme-chip[data-pmd-theme-preview="terminal"] { --chip-bg: #0a0f0a; --chip-accent: #7fdc6e; }
+.pmd-theme-chip[data-pmd-theme-preview="ocean"]    { --chip-bg: #0b1118; --chip-accent: #6fb7e0; }
+.pmd-theme-chip[data-pmd-theme-preview="plum"]     { --chip-bg: #120e16; --chip-accent: #c79be8; }
+
 /* ── TIMER BLOCK ─────────────────────────────── */
 
 .pmd-timer {
@@ -346,6 +416,16 @@
   color: var(--pmd-muted);
   text-align: center;
   max-width: 180px;
+}
+
+.pmd-breath__safety {
+  font-family: var(--pmd-font-mono);
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  color: var(--pmd-muted);
+  opacity: 0.7;
+  text-align: center;
 }
 
 .pmd-controls--breath {

@@ -48,6 +48,7 @@ describe("PomodoroSettingTab", () => {
 				"Focus duration",
 				"Break duration",
 				"Sound",
+				"Open sidebar on startup",
 				"Theme",
 				"Breaths per round",
 				"Rounds",
@@ -55,6 +56,7 @@ describe("PomodoroSettingTab", () => {
 				"Retention limit",
 				"Recovery breath",
 				"Breathing cues",
+				"Progressive breaths",
 				"Log file",
 			]),
 		);
@@ -131,6 +133,20 @@ describe("PomodoroSettingTab", () => {
 
 		await findComponent("Breathing cues").handler(false);
 		expect(plugin.settings.breathing.soundCues).toBe(false);
+	});
+
+	test("toggles progressive breaths", async () => {
+		tab.display();
+
+		await findComponent("Progressive breaths").handler(true);
+		expect(plugin.settings.breathing.progressiveBreaths).toBe(true);
+	});
+
+	test("toggles startup opening", async () => {
+		tab.display();
+
+		await findComponent("Open sidebar on startup").handler(true);
+		expect(plugin.settings.openOnStartup).toBe(true);
 	});
 
 	test("only accepts a markdown log path", async () => {

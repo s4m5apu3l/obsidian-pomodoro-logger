@@ -3,6 +3,7 @@ import { BreathingSettings } from "../types";
 
 const fastSettings: BreathingSettings = {
 	breathsPerRound: 3,
+	progressiveBreaths: false,
 	inhaleSeconds: 1,
 	exhaleSeconds: 1,
 	retentionSeconds: null,
@@ -176,5 +177,35 @@ describe("BreathingEngine", () => {
 		engine.updateSettings({ ...fastSettings, breathsPerRound: 5 });
 
 		expect(engine.getState().breathsPerRound).toBe(5);
+	});
+
+	test("progressive mode adds ten breaths every round", () => {
+		engine = new BreathingEngine({ ...fastSettings, progressiveBreaths: true });
+		engine.start();
+		expect(engine.getState().breathsPerRound).toBe(3);
+
+		advance(6);
+		engine.finishHold();
+		advance(2);
+
+		expect(engine.getState().round).toBe(2);
+		expect(engine.getState().breathsPerRound).toBe(13);
+	});
+
+	test("records the retention of every round", () => {
+		const finished = jest.fn();
+		engine.onFinish(finished);
+		engine.start();
+
+		advance(6);
+		advance(4);
+		engine.finishHold();
+		expect(engine.getState().lastRetentionSeconds).toBe(4);
+
+		advance(2);
+		engine.stop();
+
+		const result = finished.mock.calls[0][0];
+		expect(result.retentionsSeconds).toEqual([4]);
 	});
 });

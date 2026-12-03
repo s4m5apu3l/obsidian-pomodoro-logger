@@ -49,6 +49,7 @@ describe("PomodoroSettingTab", () => {
 				"Break duration",
 				"Sound",
 				"Open sidebar on startup",
+				"Open in left sidebar",
 				"Theme",
 				"Breaths per round",
 				"Rounds",
@@ -147,6 +148,13 @@ describe("PomodoroSettingTab", () => {
 
 		await findComponent("Open sidebar on startup").handler(true);
 		expect(plugin.settings.openOnStartup).toBe(true);
+	});
+
+	test("toggles the left sidebar placement", async () => {
+		tab.display();
+
+		await findComponent("Open in left sidebar").handler(false);
+		expect(plugin.settings.openInLeftSidebar).toBe(false);
 	});
 
 	test("only accepts a markdown log path", async () => {

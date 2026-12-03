@@ -91,6 +91,10 @@ describe("validation", () => {
 			expect(validateSettings({}).settings.openOnStartup).toBe(false);
 		});
 
+		test("defaults to the left sidebar", () => {
+			expect(validateSettings({}).settings.openInLeftSidebar).toBe(true);
+		});
+
 		test("sanitizes breathing settings", () => {
 			const { settings, warnings } = validateSettings({
 				breathing: {

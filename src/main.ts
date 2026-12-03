@@ -348,9 +348,9 @@ export default class PomodoroPlugin extends Plugin {
       return;
     }
 
-    const leaf = this.getRightLeafSafely();
+    const leaf = this.getSidebarLeaf();
     if (!leaf) {
-      new Notice("Right sidebar is not available. Open it first, then run the command again.");
+      new Notice("Sidebar is not available. Open a sidebar first, then run the command again.");
       return;
     }
 
@@ -358,40 +358,61 @@ export default class PomodoroPlugin extends Plugin {
       type: VIEW_TYPE_POMODORO,
       active: true,
     });
+
+    try {
+      leaf.setPinned(true);
+    } catch (error) {
+      console.warn("Pomodoro: could not pin the sidebar leaf", error);
+    }
+
     workspace.revealLeaf(leaf);
   }
 
-  // The plugin stays quiet on startup unless the user asks for the sidebar
+  // The plugin never opens the sidebar by itself unless the user asks for it
   private applyStartupSidebarPreference(): void {
-    const apply = () => {
-      const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_POMODORO);
-
-      if (this.settings.openOnStartup) {
-        if (leaves.length === 0) {
-          void this.openSidebar();
-        }
-        return;
-      }
-
-      leaves.forEach((leaf) => leaf.detach());
-    };
-
-    if (typeof this.app.workspace.onLayoutReady === "function") {
-      this.app.workspace.onLayoutReady(apply);
+    if (!this.settings.openOnStartup) {
       return;
     }
 
-    apply();
+    const open = () => {
+      const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_POMODORO)[0];
+      if (leaf) {
+        this.app.workspace.revealLeaf(leaf);
+        return;
+      }
+
+      void this.openSidebar();
+    };
+
+    if (typeof this.app.workspace.onLayoutReady === "function") {
+      this.app.workspace.onLayoutReady(open);
+      return;
+    }
+
+    open();
   }
 
-  // Obsidian throws when the right split is unavailable, a failed onload disables the plugin
-  private getRightLeafSafely(): WorkspaceLeaf | null {
-    try {
-      return this.app.workspace.getRightLeaf(false);
-    } catch (error) {
-      console.warn("Pomodoro: right sidebar leaf is unavailable", error);
-      return null;
+  // Obsidian throws when a split is unavailable, a failed onload disables the plugin
+  private getSidebarLeaf(): WorkspaceLeaf | null {
+    const order: Array<"left" | "right"> = this.settings.openInLeftSidebar
+      ? ["left", "right"]
+      : ["right", "left"];
+
+    for (const side of order) {
+      try {
+        const leaf =
+          side === "left"
+            ? this.app.workspace.getLeftLeaf(false)
+            : this.app.workspace.getRightLeaf(false);
+        if (leaf) {
+          return leaf;
+        }
+      } catch (error) {
+        console.warn(`Pomodoro: ${side} sidebar leaf is unavailable`, error);
+      }
     }
+
+    return null;
   }
 
   // Check for incomplete session on startup

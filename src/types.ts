@@ -56,6 +56,7 @@ export interface PomodoroSettings {
   logFilePath: string;       // default "pomodoro-log.md"
   theme: ThemeId;            // sidebar skin
   openOnStartup: boolean;    // reveal the sidebar when Obsidian starts
+  openInLeftSidebar: boolean; // open the view in the left sidebar instead of the right one
   breathing: BreathingSettings;
 }
 
@@ -98,5 +99,6 @@ export const DEFAULT_SETTINGS: PomodoroSettings = {
   logFilePath: "pomodoro-log.md",
   theme: "carbon",
   openOnStartup: false,
+  openInLeftSidebar: true,
   breathing: { ...DEFAULT_BREATHING },
 };

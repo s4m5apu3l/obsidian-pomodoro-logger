@@ -12,7 +12,7 @@ A beautiful Pomodoro timer plugin with session logging, statistics, notification
 - ⚙️ Configurable work (1-120 min) and break (1-60 min) durations
 - 🌬️ Wim Hof breathing mode: 30 deep breaths, retention hold, 15 s recovery breath, 3 rounds, optional progressive rounds (30/40/50)
 - 🎨 Theme picker with six swatches: carbon, light, sand, terminal, ocean, plum
-- 🌙 Quiet startup: the sidebar opens only when you ask, or with the "Open sidebar on startup" setting
+- 🌙 Quiet startup: the plugin never opens a panel by itself; the timer tab opens in the left sidebar, pinned, from the ribbon icon or the command
 - 📊 Statistics - today, this week, this month, plus breathing sessions
 - 📋 Session log in Markdown table format with a session type column and retention times
 - 🔔 Visual notifications and optional sound alerts

@@ -153,6 +153,11 @@ export function validateSettings(settings: unknown): ValidatedSettings {
       ? source.openOnStartup
       : DEFAULT_SETTINGS.openOnStartup;
 
+  const openInLeftSidebar =
+    typeof source.openInLeftSidebar === "boolean"
+      ? source.openInLeftSidebar
+      : DEFAULT_SETTINGS.openInLeftSidebar;
+
   return {
     settings: {
       workDuration,
@@ -161,6 +166,7 @@ export function validateSettings(settings: unknown): ValidatedSettings {
       logFilePath,
       theme,
       openOnStartup,
+      openInLeftSidebar,
       breathing: validateBreathingSettings(source.breathing, warnings),
     },
     warnings,

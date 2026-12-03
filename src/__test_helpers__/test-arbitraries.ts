@@ -127,6 +127,7 @@ export const settingsArbitrary: fc.Arbitrary<PomodoroSettings> = fc.record({
 		"plum",
 	),
 	openOnStartup: fc.boolean(),
+	openInLeftSidebar: fc.boolean(),
 	breathing: fc.record({
 		breathsPerRound: fc.integer({ min: 5, max: 60 }),
 		progressiveBreaths: fc.boolean(),

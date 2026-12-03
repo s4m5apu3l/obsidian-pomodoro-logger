@@ -62,6 +62,16 @@ export class PomodoroSettingTab extends PluginSettingTab {
         }),
       );
 
+    new Setting(containerEl)
+      .setName("Open in left sidebar")
+      .setDesc("Place the timer tab in the left sidebar and pin it there.")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.openInLeftSidebar).onChange(async (value) => {
+          this.plugin.settings.openInLeftSidebar = value;
+          await this.plugin.saveSettings();
+        }),
+      );
+
     new Setting(containerEl).setName("Appearance").setHeading();
 
     new Setting(containerEl)

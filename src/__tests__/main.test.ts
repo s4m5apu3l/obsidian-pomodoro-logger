@@ -736,7 +736,51 @@ describe("PomodoroPlugin", () => {
 			await expect((plugin as any).openSidebar()).resolves.toBeUndefined();
 		});
 
-		test("closes a restored sidebar when startup opening is off", async () => {
+		test("opens and pins the view in the left sidebar", async () => {
+			const setViewState = jest.fn();
+			const setPinned = jest.fn();
+			const leftLeaf = { setViewState, setPinned };
+			const getRightLeaf = jest.fn();
+			(plugin as any).app = {
+				vault: { adapter: mockVaultAdapter },
+				workspace: {
+					getLeavesOfType: () => [],
+					getLeftLeaf: () => leftLeaf,
+					getRightLeaf,
+					revealLeaf: jest.fn(),
+				},
+			};
+
+			await plugin.onload();
+			await (plugin as any).openSidebar();
+
+			expect(setViewState).toHaveBeenCalled();
+			expect(setPinned).toHaveBeenCalledWith(true);
+			expect(getRightLeaf).not.toHaveBeenCalled();
+		});
+
+		test("falls back to the right sidebar when the left one is unavailable", async () => {
+			const setViewState = jest.fn();
+			const rightLeaf = { setViewState, setPinned: jest.fn() };
+			(plugin as any).app = {
+				vault: { adapter: mockVaultAdapter },
+				workspace: {
+					getLeavesOfType: () => [],
+					getLeftLeaf: () => {
+						throw new TypeError("left split is null");
+					},
+					getRightLeaf: () => rightLeaf,
+					revealLeaf: jest.fn(),
+				},
+			};
+
+			await plugin.onload();
+			await (plugin as any).openSidebar();
+
+			expect(setViewState).toHaveBeenCalled();
+		});
+
+		test("leaves a restored sidebar untouched when startup opening is off", async () => {
 			const existingLeaf = { setViewState: jest.fn(), detach: jest.fn() };
 			const layoutHandlers: Array<() => void> = [];
 			(plugin as any).app = {
@@ -754,7 +798,7 @@ describe("PomodoroPlugin", () => {
 			await plugin.onload();
 			layoutHandlers.forEach((callback) => callback());
 
-			expect(existingLeaf.detach).toHaveBeenCalled();
+			expect(existingLeaf.detach).not.toHaveBeenCalled();
 		});
 
 		test("opens the sidebar on startup when enabled", async () => {
@@ -768,7 +812,7 @@ describe("PomodoroPlugin", () => {
 				vault: { adapter: mockVaultAdapter },
 				workspace: {
 					getLeavesOfType: () => [],
-					getRightLeaf: () => ({ setViewState, detach: jest.fn() }),
+					getLeftLeaf: () => ({ setViewState, setPinned: jest.fn() }),
 					revealLeaf,
 					onLayoutReady: (callback: () => void) => {
 						layoutHandlers.push(callback);

@@ -55,7 +55,8 @@ All source lives in `src/`. Single entrypoint: `src/main.ts`.
 - **VaultAdapter abstraction** — `LogManager` depends on a `VaultAdapter` (exists/read/write/append); `main.ts` implements it over the vault
 - **Log writes** — append through `adapter.append`; the file is read once per `LogManager` instance only to migrate a legacy 6-column header
 - **Theming** — CSS variables live on `.pomodoro-sidebar`; each theme overrides them under `[data-pmd-theme="<id>"]`; `ThemeManager.applyTheme` sets the attribute; the sidebar palette button expands a six-chip picker (`.pmd-theme-chip[data-pmd-theme-preview]`)
-- **Quiet startup** — `openOnStartup` defaults to false; on layout ready the plugin detaches restored sidebar leaves, otherwise it opens one. Journal recovery (`recoverSessionOnce`) runs only when the sidebar opens for the first time
+- **Quiet startup** — `openOnStartup` defaults to false; the plugin never creates or closes sidebar leaves on load, it only reveals an existing one or opens one when the setting is on. Journal recovery (`recoverSessionOnce`) runs on the first sidebar open
+- **Sidebar placement** — `openInLeftSidebar` defaults to true; `openSidebar` asks `getLeftLeaf` then falls back to `getRightLeaf`, both wrapped in try/catch, and pins the new leaf with `setPinned(true)`
 - **Breathing** — engine is independent of the view, so a session survives closing the sidebar; the plugin logs the session on finish (with retention seconds) and plays phase cues when `soundCues` is on. `progressiveBreaths` adds ten breaths per round
 - **DOM helpers** — plugin code uses Obsidian's `createEl`/`setText`/`toggleClass`; jsdom tests shim them in `src/__tests__/SidebarView.test.ts`
 

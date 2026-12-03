@@ -123,19 +123,23 @@ export class SidebarView extends ItemView {
     this.themeChips.clear();
 
     THEMES.forEach((theme) => {
-      const chip = container.createEl("button", {
-        cls: "pmd-theme-chip",
-        attr: { title: theme.label, "data-pmd-theme-preview": theme.id },
+      const card = container.createEl("button", {
+        cls: "pmd-theme-card",
+        attr: {
+          title: `${theme.label} theme`,
+          "aria-label": `${theme.label} theme`,
+          "data-pmd-theme-preview": theme.id,
+        },
       }) as HTMLButtonElement;
 
-      chip.createDiv({ cls: "pmd-theme-chip__swatch" });
-      chip.createDiv({ cls: "pmd-theme-chip__name", text: theme.label });
+      card.createDiv({ cls: "pmd-theme-card__dot" });
+      card.createDiv({ cls: "pmd-theme-card__name", text: theme.label });
 
-      chip.addEventListener("click", () => {
+      card.addEventListener("click", () => {
         void this.selectTheme(theme.id);
       });
 
-      this.themeChips.set(theme.id, chip);
+      this.themeChips.set(theme.id, card);
     });
 
     this.updateThemeChips();
@@ -157,8 +161,10 @@ export class SidebarView extends ItemView {
   }
 
   private updateThemeChips(): void {
-    this.themeChips.forEach((chip, id) => {
-      chip.toggleClass("pmd-theme-chip--active", id === this.plugin.settings.theme);
+    this.themeChips.forEach((card, id) => {
+      const active = id === this.plugin.settings.theme;
+      card.toggleClass("pmd-theme-card--active", active);
+      card.setAttribute("aria-pressed", String(active));
     });
   }
 

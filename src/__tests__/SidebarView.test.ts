@@ -111,13 +111,13 @@ describe("SidebarView", () => {
 		expect(plugin.settings.theme).toBe("light");
 		expect(container.getAttribute("data-pmd-theme")).toBe("light");
 		expect(themeBar.classList.contains("pmd-themes--hidden")).toBe(true);
-		expect(lightChip.classList.contains("pmd-theme-chip--active")).toBe(true);
+		expect(lightChip.classList.contains("pmd-theme-card--active")).toBe(true);
 	});
 
 	test("renders six theme chips", async () => {
 		const { container } = await openView();
 
-		expect(container.querySelectorAll(".pmd-theme-chip")).toHaveLength(6);
+		expect(container.querySelectorAll(".pmd-theme-card")).toHaveLength(6);
 	});
 
 	test("mode switch hides the focus body and shows breathing", async () => {

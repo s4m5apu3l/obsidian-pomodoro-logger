@@ -1,38 +1,42 @@
-import { SessionData, Statistics, PeriodStats } from "./types";
+import {
+  BreathingStatistics,
+  PeriodStats,
+  SessionData,
+  Statistics,
+} from "./types";
 
 export class StatisticsCalculator {
   /**
-   * Calculate statistics from session data
+   * Calculate focus statistics from session data
    * @param sessions Array of session data
    * @returns Statistics for today, this week, and this month
    */
   static calculate(sessions: SessionData[]): Statistics {
-    const now = new Date();
-    const startOfDay = this.getStartOfDay(now);
-    const startOfWeek = this.getStartOfWeek(now);
-    const startOfMonth = this.getStartOfMonth(now);
-
-    // Filter completed sessions only
-    const completedSessions = this.filterCompleted(sessions);
-
-    // Calculate statistics for each period
-    const todaySessions = this.filterByDate(completedSessions, startOfDay, now);
-    const weekSessions = this.filterByDate(completedSessions, startOfWeek, now);
-    const monthSessions = this.filterByDate(completedSessions, startOfMonth, now);
+    const focusSessions = this.filterCompleted(sessions).filter((session) =>
+      this.isFocusSession(session),
+    );
 
     return {
-      today: {
-        completedSessions: todaySessions.length,
-        totalMinutes: this.sumDuration(todaySessions),
-      },
-      thisWeek: {
-        completedSessions: weekSessions.length,
-        totalMinutes: this.sumDuration(weekSessions),
-      },
-      thisMonth: {
-        completedSessions: monthSessions.length,
-        totalMinutes: this.sumDuration(monthSessions),
-      },
+      today: this.periodStats(focusSessions, this.getStartOfDay()),
+      thisWeek: this.periodStats(focusSessions, this.getStartOfWeek()),
+      thisMonth: this.periodStats(focusSessions, this.getStartOfMonth()),
+    };
+  }
+
+  /**
+   * Calculate breathing statistics from session data
+   * @param sessions Array of session data
+   * @returns Breathing statistics for today, this week, and this month
+   */
+  static calculateBreathing(sessions: SessionData[]): BreathingStatistics {
+    const breathingSessions = this.filterCompleted(sessions).filter(
+      (session) => session.sessionType === "breathing",
+    );
+
+    return {
+      today: this.periodStats(breathingSessions, this.getStartOfDay()),
+      thisWeek: this.periodStats(breathingSessions, this.getStartOfWeek()),
+      thisMonth: this.periodStats(breathingSessions, this.getStartOfMonth()),
     };
   }
 
@@ -46,10 +50,10 @@ export class StatisticsCalculator {
   static filterByDate(
     sessions: SessionData[],
     startDate: Date,
-    endDate: Date
+    endDate: Date,
   ): SessionData[] {
     return sessions.filter((session) => {
-      const [year, month, day] = session.date.split('-').map(Number);
+      const [year, month, day] = session.date.split("-").map(Number);
       const sessionDate = new Date(year, month - 1, day);
       return sessionDate >= startDate && sessionDate <= endDate;
     });
@@ -92,11 +96,10 @@ export class StatisticsCalculator {
   static getStartOfWeek(date: Date = new Date()): Date {
     const result = new Date(date);
     const day = result.getDay();
-    
-    // Calculate days to subtract to get to Monday
-    // Sunday is 0, Monday is 1, so we need to handle Sunday specially
+
+    // Sunday is 0, Monday is 1, so Sunday moves back six days
     const daysToSubtract = day === 0 ? 6 : day - 1;
-    
+
     result.setDate(result.getDate() - daysToSubtract);
     result.setHours(0, 0, 0, 0);
     return result;
@@ -112,5 +115,18 @@ export class StatisticsCalculator {
     result.setDate(1);
     result.setHours(0, 0, 0, 0);
     return result;
+  }
+
+  // Legacy rows have no type and count as focus sessions
+  private static isFocusSession(session: SessionData): boolean {
+    return session.sessionType !== "break" && session.sessionType !== "breathing";
+  }
+
+  private static periodStats(sessions: SessionData[], startDate: Date): PeriodStats {
+    const inPeriod = this.filterByDate(sessions, startDate, new Date());
+    return {
+      completedSessions: inPeriod.length,
+      totalMinutes: this.sumDuration(inPeriod),
+    };
   }
 }

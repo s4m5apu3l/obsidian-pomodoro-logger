@@ -1,15 +1,15 @@
-import { NotificationManager, Notice } from "../NotificationManager";
+import { NotificationManager } from "../NotificationManager";
 import { NotificationSettings } from "../types";
+import * as obsidianModule from "obsidian";
 
-// Mock Notice to capture messages
+// Capture notices produced through the Obsidian API
 let capturedNotices: { message: string; duration?: number }[] = [];
 
-// Override Notice constructor for testing
-(global as any).Notice = class MockNotice {
-	constructor(message: string, duration?: number) {
+jest.spyOn(obsidianModule as any, "Notice").mockImplementation(
+	(message: string, duration?: number) => {
 		capturedNotices.push({ message, duration });
-	}
-};
+	},
+);
 
 // Mock Web Audio API
 const mockOscillator = {
@@ -35,10 +35,7 @@ const mockAudioContext = {
 	currentTime: 0,
 };
 
-(global as any).AudioContext = jest.fn(() => mockAudioContext);
-(global as any).window = {
-	AudioContext: (global as any).AudioContext,
-};
+(window as any).AudioContext = jest.fn(() => mockAudioContext);
 
 describe("NotificationManager", () => {
 	let manager: NotificationManager;
@@ -194,7 +191,7 @@ describe("NotificationManager", () => {
 
 			// Should log warning
 			expect(consoleWarnSpy).toHaveBeenCalledWith(
-				"NotificationManager: Failed to play sound",
+				"SoundPlayer: Failed to play tone",
 				expect.any(Error),
 			);
 

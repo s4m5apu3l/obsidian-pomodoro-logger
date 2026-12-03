@@ -38,6 +38,15 @@ class MockVault implements VaultAdapter {
 		this.files.set(path, data);
 	}
 
+	async append(path: string, data: string): Promise<void> {
+		if (this.shouldFailWrite) {
+			throw new Error("Mock write error");
+		}
+
+		const existing = this.files.get(path) ?? "";
+		this.files.set(path, existing + data);
+	}
+
 	// Test helper
 	clear() {
 		this.files.clear();
@@ -368,5 +377,63 @@ describe("LogManager", () => {
 				expect(result.error.message).toContain("Failed to");
 			}
 		});
+	});
+});
+
+// ===== HEADER MIGRATION =====
+
+describe("LogManager header migration", () => {
+	const newSession: SessionData = {
+		date: "2024-02-01",
+		startTime: "10:00:00",
+		endTime: "10:25:00",
+		duration: 25,
+		taskName: "New task",
+		status: "completed",
+	};
+
+	test("upgrades a legacy header and keeps old rows", async () => {
+		const vault = new MockVault();
+		const legacy = [
+			"| Date       | Start Time | End Time   | Duration | Task Name | Status     |",
+			"| ---------- | ---------- | ---------- | -------- | --------- | ---------- |",
+			"| 2024-01-15 | 09:30:00   | 09:55:00   | 25       | Old task  | completed  |",
+		].join("\n");
+		await vault.write("log.md", legacy);
+		const manager = new LogManager(vault, "log.md");
+
+		await manager.appendSession(newSession);
+
+		const content = await vault.read("log.md");
+		expect(content).toContain("| Type");
+		expect(content).toContain("Old task");
+
+		const sessions = await manager.readAllSessions();
+		expect(sessions).toHaveLength(2);
+		expect(sessions[0].taskName).toBe("Old task");
+		expect(sessions[0].sessionType).toBe("work");
+		expect(sessions[1].taskName).toBe("New task");
+	});
+
+	test("does not rewrite a current header", async () => {
+		const vault = new MockVault();
+		await vault.write("log.md", LogParser.formatHeader() + "\n");
+		const writeSpy = jest.spyOn(vault, "write");
+		const manager = new LogManager(vault, "log.md");
+
+		await manager.appendSession(newSession);
+
+		expect(writeSpy).not.toHaveBeenCalled();
+	});
+
+	test("adds a trailing newline when the file lacks one", async () => {
+		const vault = new MockVault();
+		await vault.write("log.md", LogParser.formatHeader());
+		const manager = new LogManager(vault, "log.md");
+
+		await manager.appendSession(newSession);
+
+		const sessions = await manager.readAllSessions();
+		expect(sessions).toHaveLength(1);
 	});
 });

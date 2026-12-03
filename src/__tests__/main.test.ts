@@ -23,6 +23,7 @@ describe("PomodoroPlugin", () => {
 			exists: jest.fn().mockResolvedValue(false),
 			read: jest.fn().mockResolvedValue(""),
 			write: jest.fn().mockResolvedValue(undefined),
+			append: jest.fn().mockResolvedValue(undefined),
 		};
 
 		// Create plugin instance
@@ -60,6 +61,7 @@ describe("PomodoroPlugin", () => {
 
 		test("should load saved settings from disk", async () => {
 			const customSettings: PomodoroSettings = {
+				...DEFAULT_SETTINGS,
 				workDuration: 30,
 				breakDuration: 10,
 				soundEnabled: false,
@@ -456,8 +458,27 @@ describe("PomodoroPlugin", () => {
 			expect(mockSidebarView.updateControlButtons).toHaveBeenCalled();
 		});
 
-		test("should update UI on every timer tick", async () => {
+		test("should log a finished breathing session with its type", async () => {
 			await plugin.onload();
+			const appendSpy = jest.spyOn((plugin as any).app.vault.adapter, "append");
+
+			await (plugin as any).onBreathingFinish({
+				status: "completed",
+				startedAt: new Date("2024-01-15T09:00:00"),
+				finishedAt: new Date("2024-01-15T09:06:00"),
+				roundsCompleted: 3,
+				breathsCompleted: 90,
+				durationSeconds: 360,
+			});
+
+			expect(appendSpy).toHaveBeenCalled();
+			const row = appendSpy.mock.calls[0][1] as string;
+			expect(row).toContain("| 2024-01-15 |");
+			expect(row).toContain("3 rounds");
+			expect(row.endsWith("| completed | breathing |\n")).toBe(true);
+		});
+
+		test("should update UI on every timer tick", async () => {			await plugin.onload();
 
 			const mockSidebarView = {
 				updateTimerDisplay: jest.fn(),
@@ -467,7 +488,7 @@ describe("PomodoroPlugin", () => {
 
 			(plugin as any).onTimerTick(1234, 1500);
 
-			expect(mockSidebarView.updateTimerDisplay).toHaveBeenCalledWith(1234, 1500);
+			expect(mockSidebarView.updateTimerDisplay).toHaveBeenCalledWith(1234);
 			expect(mockSidebarView.updateProgress).toHaveBeenCalledWith(1234, 1500);
 		});
 
@@ -591,6 +612,189 @@ describe("PomodoroPlugin", () => {
 
 			// Should not throw
 			await expect(plugin.onload()).resolves.not.toThrow();
+		});
+	});
+
+	describe("Extended wiring", () => {
+		test("persists a theme change", async () => {
+			await plugin.onload();
+
+			await plugin.setTheme("ocean");
+
+			expect(plugin.settings.theme).toBe("ocean");
+			const data = await plugin.loadData();
+			expect(data.settings.theme).toBe("ocean");
+		});
+
+		test("logs and clears a pending session on load", async () => {
+			const pending: SessionData = {
+				date: "2024-01-15",
+				startTime: "09:00:00",
+				endTime: "09:25:00",
+				duration: 25,
+				taskName: "Pending task",
+				status: "completed",
+			};
+			await plugin.saveData({ pendingSession: pending });
+
+			await plugin.onload();
+
+			const data = await plugin.loadData();
+			expect(data.pendingSession).toBeUndefined();
+			expect(mockVaultAdapter.write).toHaveBeenCalled();
+		});
+
+		test("plays a breathing cue when cues are enabled", async () => {
+			await plugin.onload();
+			const cueSpy = jest.spyOn(plugin.notificationManager!, "playBreathingCue");
+
+			(plugin as any).onBreathingPhase("inhale");
+
+			expect(cueSpy).toHaveBeenCalled();
+		});
+
+		test("skips breathing cues when they are disabled", async () => {
+			await plugin.onload();
+			plugin.settings.breathing.soundCues = false;
+			const cueSpy = jest.spyOn(plugin.notificationManager!, "playBreathingCue");
+
+			(plugin as any).onBreathingPhase("hold");
+
+			expect(cueSpy).not.toHaveBeenCalled();
+		});
+
+		test("ignores idle and complete phases", async () => {
+			await plugin.onload();
+			const cueSpy = jest.spyOn(plugin.notificationManager!, "playBreathingCue");
+
+			(plugin as any).onBreathingPhase("idle");
+			(plugin as any).onBreathingPhase("complete");
+
+			expect(cueSpy).not.toHaveBeenCalled();
+		});
+
+		test("opens a new leaf when the sidebar does not exist", async () => {
+			const setViewState = jest.fn();
+			const revealLeaf = jest.fn();
+			(plugin as any).app = {
+				vault: { adapter: mockVaultAdapter },
+				workspace: {
+					getLeavesOfType: () => [],
+					getRightLeaf: () => ({ setViewState }),
+					revealLeaf,
+				},
+			};
+			await plugin.onload();
+
+			await (plugin as any).openSidebar();
+
+			expect(setViewState).toHaveBeenCalled();
+			expect(revealLeaf).toHaveBeenCalled();
+		});
+
+		test("reveals an existing leaf instead of creating one", async () => {
+			const existingLeaf = { setViewState: jest.fn() };
+			const revealLeaf = jest.fn();
+			(plugin as any).app = {
+				vault: { adapter: mockVaultAdapter },
+				workspace: {
+					getLeavesOfType: () => [existingLeaf],
+					getRightLeaf: () => null,
+					revealLeaf,
+				},
+			};
+			await plugin.onload();
+
+			await (plugin as any).openSidebar();
+
+			expect(existingLeaf.setViewState).not.toHaveBeenCalled();
+			expect(revealLeaf).toHaveBeenCalledWith(existingLeaf);
+		});
+
+		test("survives a collapsed right sidebar", async () => {
+			(plugin as any).app = {
+				vault: { adapter: mockVaultAdapter },
+				workspace: {
+					getLeavesOfType: () => [],
+					getRightLeaf: () => {
+						throw new TypeError("Cannot read properties of null (reading 'children')");
+					},
+					revealLeaf: jest.fn(),
+				},
+			};
+			await plugin.onload();
+
+			await expect((plugin as any).openSidebar()).resolves.toBeUndefined();
+		});
+
+		test("reveals a restored leaf once the layout is ready", async () => {
+			const existingLeaf = { setViewState: jest.fn() };
+			const revealLeaf = jest.fn();
+			const layoutHandlers: Array<() => void> = [];
+			(plugin as any).app = {
+				vault: { adapter: mockVaultAdapter },
+				workspace: {
+					getLeavesOfType: () => [existingLeaf],
+					getRightLeaf: () => null,
+					revealLeaf,
+					onLayoutReady: (callback: () => void) => {
+						layoutHandlers.push(callback);
+					},
+				},
+			};
+
+			await plugin.onload();
+			expect(revealLeaf).not.toHaveBeenCalled();
+
+			layoutHandlers.forEach((callback) => callback());
+			expect(revealLeaf).toHaveBeenCalledWith(existingLeaf);
+		});
+
+		test("switches the journal when the log path changes", async () => {
+			await plugin.onload();
+
+			plugin.settings.logFilePath = "journal/pomodoro.md";
+			await plugin.saveSettings();
+
+			await (plugin as any).logManager.appendSession({
+				date: "2024-01-15",
+				startTime: "09:00:00",
+				endTime: "09:25:00",
+				duration: 25,
+				taskName: "Task",
+				status: "completed",
+			});
+
+			expect(mockVaultAdapter.write).toHaveBeenCalledWith(
+				"journal/pomodoro.md",
+				expect.any(String),
+			);
+		});
+
+		test("stops a running breathing session on unload", async () => {
+			await plugin.onload();
+			plugin.breathingEngine!.start();
+
+			await plugin.onunload();
+
+			expect(plugin.breathingEngine).toBeNull();
+		});
+
+		test("notifies a stopped break session", async () => {
+			await plugin.onload();
+			const notifySpy = jest.spyOn(plugin.notificationManager!, "notifyTimerStopped");
+
+			await (plugin as any).onTimerComplete({
+				date: "2024-01-15",
+				startTime: "09:00:00",
+				endTime: "09:05:00",
+				duration: 5,
+				taskName: "Break",
+				status: "incomplete",
+				sessionType: "break",
+			});
+
+			expect(notifySpy).toHaveBeenCalledWith("break");
 		});
 	});
 

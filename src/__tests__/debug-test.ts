@@ -1,12 +1,7 @@
 import { TimerManager } from "../TimerManager";
-import { PomodoroSettings } from "../types";
+import { DEFAULT_SETTINGS, PomodoroSettings } from "../types";
 
-const defaultSettings: PomodoroSettings = {
-	workDuration: 25,
-	breakDuration: 5,
-	soundEnabled: true,
-	logFilePath: "pomodoro-log.md",
-};
+const defaultSettings: PomodoroSettings = { ...DEFAULT_SETTINGS };
 
 // Simple test to satisfy Jest
 describe("Debug tests", () => {

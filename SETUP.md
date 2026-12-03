@@ -1,76 +1,61 @@
 # Quick Start Guide
 
-## Initial Setup
+## Setup
 
-1. **Install Node.js dependencies:**
+1. Install dependencies:
    ```bash
-   npm install
+   npm ci
    ```
 
-2. **Verify the build works:**
+2. Build and test:
    ```bash
    npm run build
-   ```
-   This should create `main.js` in the root directory.
-
-3. **Run tests (optional, will fail until implementation):**
-   ```bash
    npm test
    ```
 
+The build writes `dist/main.js`, `dist/styles.css` and `dist/manifest.json`. `dist/` is gitignored.
+
 ## Development Workflow
 
-### Option 1: Auto-rebuild (Recommended)
 ```bash
-npm run dev
-```
-This watches for file changes and rebuilds automatically.
-
-### Option 2: Manual build
-```bash
-npm run build
+npm run dev      # watch mode, rebuilds into dist/
+npm run build    # typecheck + production bundle
+npm test         # Jest suite
 ```
 
 ## Testing in Obsidian
 
-1. Copy this plugin folder to your Obsidian vault's `.obsidian/plugins/` directory
-2. Enable the plugin in Obsidian Settings → Community Plugins
-3. Reload Obsidian or use the "Reload app without saving" command
-
-## Implementation
-
-Follow the tasks in `.kiro/specs/enhanced-pomodoro-timer/tasks.md`:
-
-1. Start with Task 1 (project structure and interfaces) ✅ DONE
-2. Continue with Task 2 (TimerManager implementation)
-3. Work through tasks sequentially or pick specific ones
-
-Each task includes:
-- Clear implementation requirements
-- Property-based tests to write
-- Unit tests to write
-- References to requirements
+1. Copy `dist/main.js`, `dist/styles.css` and `dist/manifest.json` into your vault's `.obsidian/plugins/obsidian-pomodoro-logger/`
+2. Keep `data.json` in place; it stores settings and the running timer state
+3. Reload the plugin or run "Reload app without saving"
 
 ## File Structure
 
 ```
 .
 ├── src/
-│   ├── main.ts              # Plugin entry (minimal starter)
-│   └── types.ts             # TypeScript interfaces ✅
-├── .kiro/specs/enhanced-pomodoro-timer/
-│   ├── requirements.md      # User stories
-│   ├── design.md            # Architecture
-│   └── tasks.md             # Implementation plan
-├── package.json             # Dependencies ✅
-├── tsconfig.json            # TypeScript config ✅
-├── esbuild.config.mjs       # Build config ✅
-├── jest.config.js           # Test config ✅
-└── manifest.json            # Obsidian plugin manifest ✅
+│   ├── main.ts                  # Plugin entry, wiring, persistence
+│   ├── SidebarView.ts           # ItemView, focus and breathing modes
+│   ├── BreathingPanel.ts        # Breathing DOM panel
+│   ├── BreathingEngine.ts       # Wim Hof phase state machine
+│   ├── TimerManager.ts          # Pomodoro timer state machine
+│   ├── LogManager.ts            # Log read/append through VaultAdapter
+│   ├── LogParser.ts             # Markdown table <-> SessionData
+│   ├── StatisticsCalculator.ts  # Focus and breathing aggregates
+│   ├── PluginStore.ts           # Single owner of data.json
+│   ├── SettingsTab.ts           # Settings tab
+│   ├── NotificationManager.ts   # Notices and sound cues
+│   ├── SoundPlayer.ts           # Shared AudioContext
+│   ├── ThemeManager.ts          # Theme ids and attribute
+│   ├── validation.ts            # Input and settings validation
+│   └── types.ts                 # Shared interfaces and defaults
+├── .kiro/specs/enhanced-pomodoro-timer/   # Original spec, Russian
+├── esbuild.config.mjs
+├── jest.config.js
+├── manifest.json
+└── package.json
 ```
 
-## Next Steps
+## Spec reference
 
-You're ready to start implementing! Open `tasks.md` and begin with Task 2 (TimerManager).
-
-**Note:** Task 1 is already complete - the project structure and base interfaces are set up.
+`.kiro/specs/enhanced-pomodoro-timer/` holds the original requirements, design and task list. It covers the Pomodoro core only; themes and breathing were added on top of it.

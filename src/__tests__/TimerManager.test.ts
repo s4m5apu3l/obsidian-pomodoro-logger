@@ -1,6 +1,6 @@
 import { TimerManager } from "../TimerManager";
 import { ValidationError } from "../validation";
-import { PomodoroSettings, SessionData } from "../types";
+import { DEFAULT_SETTINGS, PomodoroSettings, SessionData } from "../types";
 import * as fc from "fast-check";
 import {
 	validTaskNameArbitrary,
@@ -9,12 +9,7 @@ import {
 	DEFAULT_PBT_CONFIG,
 } from "../__test_helpers__/test-arbitraries";
 
-const defaultSettings: PomodoroSettings = {
-	workDuration: 25,
-	breakDuration: 5,
-	soundEnabled: true,
-	logFilePath: "pomodoro-log.md",
-};
+const defaultSettings: PomodoroSettings = { ...DEFAULT_SETTINGS };
 
 describe("TimerManager", () => {
 	let timer: TimerManager;

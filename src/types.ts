@@ -1,5 +1,11 @@
 // Core data models for the Enhanced Pomodoro Timer
 
+export type TimerSessionType = "work" | "break";
+export type SessionType = TimerSessionType | "breathing";
+export type SessionStatus = "completed" | "incomplete";
+export type ThemeId = "carbon" | "light" | "sand" | "terminal" | "ocean" | "plum";
+export type ViewMode = "focus" | "breathing";
+
 export interface TimerState {
   isRunning: boolean;
   isPaused: boolean;
@@ -8,7 +14,18 @@ export interface TimerState {
   taskName: string;
   startTime: Date | null;
   pauseStartTime: Date | null;
-  sessionType: 'work' | 'break';
+  sessionType: TimerSessionType;
+}
+
+export interface PersistedTimerState
+  extends Omit<TimerState, "startTime" | "pauseStartTime"> {
+  startTime: string | null;
+  pauseStartTime: string | null;
+}
+
+export interface StoredTimerState {
+  state: PersistedTimerState;
+  timestamp: number;
 }
 
 export interface SessionData {
@@ -17,8 +34,18 @@ export interface SessionData {
   endTime: string;       // HH:MM:SS
   duration: number;      // in minutes
   taskName: string;
-  status: 'completed' | 'incomplete';
-  sessionType?: 'work' | 'break';
+  status: SessionStatus;
+  sessionType?: SessionType;
+}
+
+export interface BreathingSettings {
+  breathsPerRound: number;         // deep breaths before the hold
+  inhaleSeconds: number;           // paced inhale
+  exhaleSeconds: number;           // relaxed exhale
+  retentionSeconds: number | null; // null keeps the hold open until the user taps done
+  recoverySeconds: number;         // recovery breath hold
+  rounds: number;                  // rounds per session
+  soundCues: boolean;              // tone on every phase change
 }
 
 export interface PomodoroSettings {
@@ -26,6 +53,8 @@ export interface PomodoroSettings {
   breakDuration: number;     // minutes (default 5)
   soundEnabled: boolean;     // default true
   logFilePath: string;       // default "pomodoro-log.md"
+  theme: ThemeId;            // sidebar skin
+  breathing: BreathingSettings;
 }
 
 export interface Statistics {
@@ -39,13 +68,31 @@ export interface PeriodStats {
   totalMinutes: number;
 }
 
+export interface BreathingStatistics {
+  today: PeriodStats;
+  thisWeek: PeriodStats;
+  thisMonth: PeriodStats;
+}
+
 export interface NotificationSettings {
   soundEnabled: boolean;
 }
+
+export const DEFAULT_BREATHING: BreathingSettings = {
+  breathsPerRound: 30,
+  inhaleSeconds: 2,
+  exhaleSeconds: 2,
+  retentionSeconds: null,
+  recoverySeconds: 15,
+  rounds: 3,
+  soundCues: true,
+};
 
 export const DEFAULT_SETTINGS: PomodoroSettings = {
   workDuration: 25,
   breakDuration: 5,
   soundEnabled: true,
   logFilePath: "pomodoro-log.md",
+  theme: "carbon",
+  breathing: { ...DEFAULT_BREATHING },
 };

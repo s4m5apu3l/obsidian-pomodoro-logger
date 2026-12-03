@@ -516,38 +516,21 @@ describe("Property 15: Session counting per period", () => {
 					const startOfWeek = StatisticsCalculator.getStartOfWeek(now);
 					const startOfMonth = StatisticsCalculator.getStartOfMonth(now);
 
-					// Manually count completed sessions in each period
-					const todaySessions = sessions.filter((s) => {
-						const sessionDate = new Date(s.date);
-						return (
-							s.status === "completed" &&
-							sessionDate >= startOfDay &&
-							sessionDate <= now
-						);
-					});
+					const isCompletedFocus = (session: SessionData) =>
+						session.status === "completed" &&
+						session.sessionType !== "break" &&
+						session.sessionType !== "breathing";
 
-					const weekSessions = sessions.filter((s) => {
-						const sessionDate = new Date(s.date);
-						return (
-							s.status === "completed" &&
-							sessionDate >= startOfWeek &&
-							sessionDate <= now
-						);
-					});
-
-					const monthSessions = sessions.filter((s) => {
-						const sessionDate = new Date(s.date);
-						return (
-							s.status === "completed" &&
-							sessionDate >= startOfMonth &&
-							sessionDate <= now
-						);
-					});
+					const countInPeriod = (startDate: Date) =>
+						sessions.filter((s) => {
+							const sessionDate = new Date(s.date);
+							return isCompletedFocus(s) && sessionDate >= startDate && sessionDate <= now;
+						}).length;
 
 					// Verify counts match
-					expect(stats.today.completedSessions).toBe(todaySessions.length);
-					expect(stats.thisWeek.completedSessions).toBe(weekSessions.length);
-					expect(stats.thisMonth.completedSessions).toBe(monthSessions.length);
+					expect(stats.today.completedSessions).toBe(countInPeriod(startOfDay));
+					expect(stats.thisWeek.completedSessions).toBe(countInPeriod(startOfWeek));
+					expect(stats.thisMonth.completedSessions).toBe(countInPeriod(startOfMonth));
 				},
 			),
 			{ numRuns: 100 },
@@ -572,44 +555,25 @@ describe("Property 16: Time summation per period", () => {
 					const startOfWeek = StatisticsCalculator.getStartOfWeek(now);
 					const startOfMonth = StatisticsCalculator.getStartOfMonth(now);
 
-					// Manually sum durations for each period
-					const todayMinutes = sessions
-						.filter((s) => {
-							const sessionDate = new Date(s.date);
-							return (
-								s.status === "completed" &&
-								sessionDate >= startOfDay &&
-								sessionDate <= now
-							);
-						})
-						.reduce((sum, s) => sum + s.duration, 0);
+					const isCompletedFocus = (session: SessionData) =>
+						session.status === "completed" &&
+						session.sessionType !== "break" &&
+						session.sessionType !== "breathing";
 
-					const weekMinutes = sessions
-						.filter((s) => {
-							const sessionDate = new Date(s.date);
-							return (
-								s.status === "completed" &&
-								sessionDate >= startOfWeek &&
-								sessionDate <= now
-							);
-						})
-						.reduce((sum, s) => sum + s.duration, 0);
-
-					const monthMinutes = sessions
-						.filter((s) => {
-							const sessionDate = new Date(s.date);
-							return (
-								s.status === "completed" &&
-								sessionDate >= startOfMonth &&
-								sessionDate <= now
-							);
-						})
-						.reduce((sum, s) => sum + s.duration, 0);
+					const minutesInPeriod = (startDate: Date) =>
+						sessions
+							.filter((s) => {
+								const sessionDate = new Date(s.date);
+								return (
+									isCompletedFocus(s) && sessionDate >= startDate && sessionDate <= now
+								);
+							})
+							.reduce((sum, s) => sum + s.duration, 0);
 
 					// Verify sums match
-					expect(stats.today.totalMinutes).toBe(todayMinutes);
-					expect(stats.thisWeek.totalMinutes).toBe(weekMinutes);
-					expect(stats.thisMonth.totalMinutes).toBe(monthMinutes);
+					expect(stats.today.totalMinutes).toBe(minutesInPeriod(startOfDay));
+					expect(stats.thisWeek.totalMinutes).toBe(minutesInPeriod(startOfWeek));
+					expect(stats.thisMonth.totalMinutes).toBe(minutesInPeriod(startOfMonth));
 				},
 			),
 			{ numRuns: 100 },

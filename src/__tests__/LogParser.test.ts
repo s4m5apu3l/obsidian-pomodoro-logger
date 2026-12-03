@@ -105,7 +105,7 @@ describe("LogParser", () => {
 			const row = LogParser.formatSession(session);
 
 			expect(row).toBe(
-				"| 2024-01-15 | 09:30:00 | 09:55:00 | 25 | Write tests | completed |",
+				"| 2024-01-15 | 09:30:00 | 09:55:00 | 25 | Write tests | completed | work |",
 			);
 		});
 
@@ -228,5 +228,77 @@ invalid row here
 			const sessions = LogParser.parseLogFile(content);
 			expect(sessions).toHaveLength(0);
 		});
+	});
+});
+
+// ===== SEVEN COLUMN FORMAT =====
+
+describe("LogParser seven column format", () => {
+	test("header declares the Type column", () => {
+		expect(LogParser.formatHeader()).toContain("| Type");
+	});
+
+	test("formats the session type", () => {
+		const row = LogParser.formatSession({
+			date: "2024-01-15",
+			startTime: "09:30:00",
+			endTime: "09:35:00",
+			duration: 5,
+			taskName: "breathing",
+			status: "completed",
+			sessionType: "breathing",
+		});
+
+		expect(row.endsWith("| completed | breathing |")).toBe(true);
+	});
+
+	test("parses the session type back", () => {
+		const row =
+			"| 2024-01-15 | 09:30:00 | 09:35:00 | 5 | breathing | completed | breathing |";
+		const parsed = LogParser.parseRow(row);
+
+		expect(parsed?.sessionType).toBe("breathing");
+	});
+
+	test("reads legacy six column rows as work sessions", () => {
+		const row = "| 2024-01-15 | 09:30:00 | 09:55:00 | 25 | Legacy task | completed |";
+		const parsed = LogParser.parseRow(row);
+
+		expect(parsed?.sessionType).toBe("work");
+	});
+
+	test("rejects an unknown session type", () => {
+		const row =
+			"| 2024-01-15 | 09:30:00 | 09:55:00 | 25 | Task | completed | napping |";
+		expect(LogParser.parseRow(row)).toBeNull();
+	});
+
+	test("keeps task names on one table row", () => {
+		const row = LogParser.formatSession({
+			date: "2024-01-15",
+			startTime: "09:30:00",
+			endTime: "09:55:00",
+			duration: 25,
+			taskName: "first line\nsecond line",
+			status: "completed",
+		});
+
+		expect(row).not.toContain("\n");
+		expect(LogParser.parseRow(row)?.taskName).toBe("first line second line");
+	});
+
+	test("parses a mixed legacy and current log", () => {
+		const content = [
+			LogParser.formatHeader(),
+			"| 2024-01-15 | 09:00:00 | 09:25:00 | 25 | Old task | completed |",
+			"| 2024-01-15 | 09:30:00 | 09:55:00 | 25 | New task | completed | work |",
+			"| 2024-01-15 | 10:00:00 | 10:15:00 | 15 | Breaths | completed | breathing |",
+		].join("\n");
+
+		const sessions = LogParser.parseLogFile(content);
+
+		expect(sessions).toHaveLength(3);
+		expect(sessions[0].sessionType).toBe("work");
+		expect(sessions[2].sessionType).toBe("breathing");
 	});
 });

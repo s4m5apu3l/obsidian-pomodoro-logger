@@ -1,10 +1,22 @@
-import { Plugin, Vault, Notice, WorkspaceLeaf } from "obsidian";
-import { PomodoroSettings, DEFAULT_SETTINGS, SessionData, TimerState } from "./types";
+import { Notice, Plugin, Vault, WorkspaceLeaf } from "obsidian";
+import {
+  DEFAULT_SETTINGS,
+  PersistedTimerState,
+  PomodoroSettings,
+  SessionData,
+  ThemeId,
+  TimerState,
+} from "./types";
 import { TimerManager } from "./TimerManager";
 import { LogManager, VaultAdapter } from "./LogManager";
 import { NotificationManager } from "./NotificationManager";
 import { SidebarView, VIEW_TYPE_POMODORO } from "./SidebarView";
+import { PomodoroSettingTab } from "./SettingsTab";
+import { BreathingEngine, BreathingPhase, BreathingResult } from "./BreathingEngine";
+import { PluginStore } from "./PluginStore";
+import { StatisticsCalculator } from "./StatisticsCalculator";
 import { validateSettings } from "./validation";
+import { formatClockTime, formatIsoDate } from "./timeFormat";
 
 // Adapter to make Obsidian Vault compatible with VaultAdapter interface
 class ObsidianVaultAdapter implements VaultAdapter {
@@ -21,174 +33,177 @@ class ObsidianVaultAdapter implements VaultAdapter {
   async write(path: string, data: string): Promise<void> {
     await this.vault.adapter.write(path, data);
   }
+
+  async append(path: string, data: string): Promise<void> {
+    await this.vault.adapter.append(path, data);
+  }
 }
 
-// Interface for persisted timer state
-interface PersistedTimerState {
-  state: Omit<TimerState, 'startTime' | 'pauseStartTime'> & { startTime: string | null; pauseStartTime: string | null };
-  timestamp: number;
-}
+const BREATHING_TONES: Record<BreathingPhase, number> = {
+  idle: 0,
+  inhale: 520,
+  exhale: 400,
+  hold: 700,
+  recovery: 600,
+  complete: 880,
+};
 
 export default class PomodoroPlugin extends Plugin {
   settings: PomodoroSettings = DEFAULT_SETTINGS;
   timerManager: TimerManager | null = null;
   logManager: LogManager | null = null;
   notificationManager: NotificationManager | null = null;
+  breathingEngine: BreathingEngine | null = null;
   sidebarView: SidebarView | null = null;
-  private _pendingSession: SessionData | null = null;
+
+  private store: PluginStore | null = null;
+  private pendingSession: SessionData | null = null;
+  private disposers: Array<() => void> = [];
+  private isUnloading = false;
+  private logFilePathInUse = "";
 
   async onload() {
-    console.log("Loading Enhanced Pomodoro Timer plugin");
-
-    // Load settings
     await this.loadSettings();
 
-    // Initialize components
     this.timerManager = new TimerManager(this.settings);
     this.logManager = new LogManager(
       new ObsidianVaultAdapter(this.app.vault),
-      this.settings.logFilePath
+      this.settings.logFilePath,
     );
+    this.logFilePathInUse = this.settings.logFilePath;
     this.notificationManager = new NotificationManager({
       soundEnabled: this.settings.soundEnabled,
     });
+    this.breathingEngine = new BreathingEngine(this.settings.breathing);
 
-    // Register auto-save callback
-    this.timerManager.onSaveState(async (serializedState) => {
-      await this.saveTimerState(serializedState as TimerState);
+    this.timerManager.onSaveState((state) => {
+      void this.saveTimerState(state);
     });
 
-    // Register event handlers
-    this.timerManager.onTick((remainingSeconds, totalSeconds) => {
-      this.onTimerTick(remainingSeconds, totalSeconds);
-    });
-
-    this.timerManager.onComplete((sessionData) => {
-      this.onTimerComplete(sessionData);
-    });
-
-    // Register sidebar view
-    this.registerView(
-      VIEW_TYPE_POMODORO,
-      (leaf) => {
-        this.sidebarView = new SidebarView(leaf, this);
-        return this.sidebarView;
-      }
+    this.disposers = this.disposers ?? [];
+    this.disposers.push(
+      this.timerManager.onTick((remainingSeconds, totalSeconds) => {
+        this.onTimerTick(remainingSeconds, totalSeconds);
+      }),
+      this.timerManager.onComplete((sessionData) => {
+        void this.onTimerComplete(sessionData);
+      }),
+      this.breathingEngine.onPhaseChange((phase) => {
+        this.onBreathingPhase(phase);
+      }),
+      this.breathingEngine.onFinish((result) => {
+        void this.onBreathingFinish(result);
+      }),
     );
 
-    // Check for incomplete session
-    await this.checkIncompleteSession();
+    this.registerView(VIEW_TYPE_POMODORO, (leaf) => {
+      this.sidebarView = new SidebarView(leaf, this);
+      return this.sidebarView;
+    });
 
-    // Add command to open sidebar
+    this.addRibbonIcon("timer", "Open Pomodoro Timer", () => {
+      void this.openSidebar();
+    });
+
     this.addCommand({
       id: "open-pomodoro-sidebar",
       name: "Open Pomodoro Timer",
       callback: () => {
-        this.activateSidebarView();
+        void this.openSidebar();
       },
     });
 
-    // Activate sidebar view on load
+    this.addSettingTab(new PomodoroSettingTab(this.app, this));
+
+    await this.checkIncompleteSession();
+
     if (this.app.workspace) {
-      this.activateSidebarView();
+      this.revealExistingSidebarWhenReady();
     }
   }
 
   async onunload() {
-    console.log("Unloading Enhanced Pomodoro Timer plugin");
+    this.isUnloading = true;
+
+    this.disposers?.forEach((dispose) => dispose());
+    this.disposers = [];
 
     if (this.timerManager) {
       const state = this.timerManager.getState();
-      
+
       if (state.isRunning) {
         this.timerManager.stopInterval();
-        
+
         try {
           await this.saveTimerState(state);
-          console.log("Timer state saved on unload:", state.taskName);
-        } catch (e) {
-          console.error("Failed to save timer state on unload:", e);
-        }
-      }
-
-      if (this._pendingSession) {
-        try {
-          const data = await this.loadData();
-          data.pendingSession = this._pendingSession;
-          await this.saveData(data);
-        } catch (e) {
-          console.error("Failed to save pending session on unload:", e);
+        } catch (error) {
+          console.error("Failed to save timer state on unload:", error);
         }
       }
     }
 
+    if (this.pendingSession) {
+      try {
+        await this.getStore().update({ pendingSession: this.pendingSession });
+      } catch (error) {
+        console.error("Failed to save pending session on unload:", error);
+      }
+    }
+
+    this.breathingEngine?.stop();
+    this.notificationManager?.dispose();
+
     this.timerManager = null;
     this.logManager = null;
     this.notificationManager = null;
+    this.breathingEngine = null;
     this.sidebarView = null;
   }
 
   // Load settings from disk
   async loadSettings(): Promise<void> {
     try {
-      const data = await this.loadData();
-      const rawSettings = data?.settings || {};
-      
-      // Validate and sanitize settings
-      const validated = validateSettings(rawSettings);
-      
-      // Show warnings to user if any
-      if (validated.warnings.length > 0) {
-        console.warn("Settings validation warnings:", validated.warnings);
-        new Notice(`⚠️ Settings issues detected:\n${validated.warnings.join('\n')}`, 8000);
+      const data = await this.getStore().load();
+      const { settings, warnings } = validateSettings(data.settings);
+
+      if (warnings.length > 0) {
+        console.warn("Settings validation warnings:", warnings);
+        new Notice(`⚠️ Settings issues detected:\n${warnings.join("\n")}`, 8000);
       }
-      
-      // Apply validated settings
-      this.settings = {
-        workDuration: validated.workDuration,
-        breakDuration: validated.breakDuration,
-        soundEnabled: validated.soundEnabled,
-        logFilePath: validated.logFilePath,
-      };
+
+      this.settings = settings;
+      this.logFilePathInUse = settings.logFilePath;
     } catch (error) {
       console.error("Failed to load settings, using defaults", error);
-      this.settings = { ...DEFAULT_SETTINGS };
+      this.settings = { ...DEFAULT_SETTINGS, breathing: { ...DEFAULT_SETTINGS.breathing } };
       new Notice("⚠️ Failed to load settings, using defaults", 5000);
     }
   }
 
   // Save settings to disk
   async saveSettings(): Promise<void> {
+    const { settings, warnings } = validateSettings(this.settings);
+    this.settings = settings;
+
+    if (warnings.length > 0) {
+      console.warn("Settings validation warnings:", warnings);
+      new Notice(`⚠️ Settings corrected:\n${warnings.join("\n")}`, 8000);
+    }
+
     try {
-      // Validate settings before saving
-      const validated = validateSettings(this.settings);
-      
-      // Show warnings if any
-      if (validated.warnings.length > 0) {
-        console.warn("Settings validation warnings:", validated.warnings);
-        new Notice(`⚠️ Settings corrected:\n${validated.warnings.join('\n')}`, 8000);
-      }
-      
-      // Apply validated settings
-      this.settings = {
-        workDuration: validated.workDuration,
-        breakDuration: validated.breakDuration,
-        soundEnabled: validated.soundEnabled,
-        logFilePath: validated.logFilePath,
-      };
-      
-      // Save to disk
-      await this.saveData({ settings: this.settings });
-      
-      // Propagate settings to managers
-      if (this.timerManager) {
-        this.timerManager.updateSettings(this.settings);
-      }
-      
-      if (this.notificationManager) {
-        this.notificationManager.updateSettings({
-          soundEnabled: this.settings.soundEnabled,
-        });
+      await this.getStore().update({ settings: this.settings });
+
+      this.timerManager?.updateSettings(this.settings);
+      this.breathingEngine?.updateSettings(this.settings.breathing);
+      this.notificationManager?.updateSettings({ soundEnabled: this.settings.soundEnabled });
+
+      if (this.settings.logFilePath !== this.logFilePathInUse) {
+        this.logFilePathInUse = this.settings.logFilePath;
+        this.logManager = new LogManager(
+          new ObsidianVaultAdapter(this.app.vault),
+          this.settings.logFilePath,
+        );
+        await this.refreshStatistics();
       }
     } catch (error) {
       console.error("Failed to save settings", error);
@@ -196,17 +211,36 @@ export default class PomodoroPlugin extends Plugin {
     }
   }
 
-  // Event handler: Timer tick
-  private onTimerTick(remainingSeconds: number, totalSeconds: number): void {
-    if (this.sidebarView) {
-      this.sidebarView.updateTimerDisplay(remainingSeconds, totalSeconds);
-      this.sidebarView.updateProgress(remainingSeconds, totalSeconds);
-    }
+  async setTheme(theme: ThemeId): Promise<void> {
+    this.settings.theme = theme;
+    await this.saveSettings();
+    this.sidebarView?.applyTheme();
   }
 
-  // Event handler: Timer complete
+  // Single place that turns the journal into UI numbers
+  async refreshStatistics(): Promise<void> {
+    if (!this.logManager || !this.sidebarView) {
+      return;
+    }
+
+    const sessions = await this.logManager.readAllSessions();
+    this.sidebarView.updateStatistics(
+      StatisticsCalculator.calculate(sessions),
+      StatisticsCalculator.calculateBreathing(sessions),
+    );
+  }
+
+  private onTimerTick(remainingSeconds: number, totalSeconds: number): void {
+    if (!this.sidebarView) {
+      return;
+    }
+
+    this.sidebarView.updateTimerDisplay(remainingSeconds);
+    this.sidebarView.updateProgress(remainingSeconds, totalSeconds);
+  }
+
   private async onTimerComplete(sessionData: SessionData): Promise<void> {
-    this._pendingSession = sessionData;
+    this.pendingSession = sessionData;
 
     try {
       if (this.logManager) {
@@ -217,7 +251,7 @@ export default class PomodoroPlugin extends Plugin {
         }
       }
 
-      const sessionType = sessionData.sessionType ?? 'work';
+      const sessionType = sessionData.sessionType === "break" ? "break" : "work";
 
       if (sessionData.status === "completed") {
         this.notificationManager?.notifyTimerCompleted(sessionType);
@@ -227,15 +261,12 @@ export default class PomodoroPlugin extends Plugin {
 
       if (this.sidebarView) {
         try {
-          const sessions = await this.logManager?.readAllSessions() || [];
-          const { StatisticsCalculator } = await import("./StatisticsCalculator");
-          const stats = StatisticsCalculator.calculate(sessions);
-          this.sidebarView.updateStatistics(stats);
+          await this.refreshStatistics();
         } catch (statsError) {
           console.error("Failed to refresh statistics", statsError);
           new Notice("⚠️ Failed to refresh statistics. Check console for details.", 5000);
         }
-        
+
         if (this.timerManager) {
           this.sidebarView.updateControlButtons(this.timerManager.getState());
         }
@@ -246,102 +277,162 @@ export default class PomodoroPlugin extends Plugin {
       console.error("Failed to handle timer completion", error);
       new Notice("⚠️ Failed to complete timer session. Check console for details.", 8000);
     } finally {
-      this._pendingSession = null;
+      this.pendingSession = null;
+    }
+  }
+
+  private onBreathingPhase(phase: BreathingPhase): void {
+    if (phase === "idle" || phase === "complete") {
+      return;
+    }
+
+    if (!this.settings.breathing.soundCues) {
+      return;
+    }
+
+    this.notificationManager?.playBreathingCue(BREATHING_TONES[phase]);
+  }
+
+  private async onBreathingFinish(result: BreathingResult): Promise<void> {
+    if (this.isUnloading) {
+      return;
+    }
+
+    const minutes = Math.max(1, Math.round(result.durationSeconds / 60));
+    const session: SessionData = {
+      date: formatIsoDate(result.startedAt),
+      startTime: formatClockTime(result.startedAt),
+      endTime: formatClockTime(result.finishedAt),
+      duration: minutes,
+      taskName: `breathing · ${result.roundsCompleted} rounds`,
+      status: result.status,
+      sessionType: "breathing",
+    };
+
+    try {
+      await this.logManager?.appendSession(session);
+    } catch (error) {
+      console.error("Failed to log breathing session", error);
+    }
+
+    if (result.status === "completed") {
+      this.notificationManager?.notifyBreathingCompleted(result.roundsCompleted, minutes);
+    }
+
+    try {
+      await this.refreshStatistics();
+    } catch (error) {
+      console.error("Failed to refresh statistics after breathing", error);
     }
   }
 
   // Activate sidebar view
-  private async activateSidebarView(): Promise<void> {
+  // Open the sidebar from a command or the ribbon, creating the leaf if needed
+  private async openSidebar(): Promise<void> {
     const { workspace } = this.app;
+    const existing = workspace.getLeavesOfType(VIEW_TYPE_POMODORO)[0];
 
-    let leaf: WorkspaceLeaf | null = null;
-    const leaves = workspace.getLeavesOfType(VIEW_TYPE_POMODORO);
-
-    if (leaves.length > 0) {
-      // View already exists, reveal it
-      leaf = leaves[0];
-    } else {
-      // Create new leaf in right sidebar
-      leaf = workspace.getRightLeaf(false);
-      if (leaf) {
-        await leaf.setViewState({
-          type: VIEW_TYPE_POMODORO,
-          active: true,
-        });
-      }
+    if (existing) {
+      workspace.revealLeaf(existing);
+      return;
     }
 
-    // Reveal the leaf
-    if (leaf) {
-      workspace.revealLeaf(leaf);
+    const leaf = this.getRightLeafSafely();
+    if (!leaf) {
+      new Notice("Right sidebar is not available. Open it first, then run the command again.");
+      return;
+    }
+
+    await leaf.setViewState({
+      type: VIEW_TYPE_POMODORO,
+      active: true,
+    });
+    workspace.revealLeaf(leaf);
+  }
+
+  // Reveal a sidebar restored by the workspace layout, never create one on load
+  private revealExistingSidebarWhenReady(): void {
+    const reveal = () => {
+      const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_POMODORO)[0];
+      if (leaf) {
+        this.app.workspace.revealLeaf(leaf);
+      }
+    };
+
+    if (typeof this.app.workspace.onLayoutReady === "function") {
+      this.app.workspace.onLayoutReady(reveal);
+      return;
+    }
+
+    reveal();
+  }
+
+  // Obsidian throws when the right split is unavailable, a failed onload disables the plugin
+  private getRightLeafSafely(): WorkspaceLeaf | null {
+    try {
+      return this.app.workspace.getRightLeaf(false);
+    } catch (error) {
+      console.warn("Pomodoro: right sidebar leaf is unavailable", error);
+      return null;
     }
   }
 
   // Check for incomplete session on startup
   private async checkIncompleteSession(): Promise<void> {
     try {
-      const data = await this.loadData();
-      let needsSave = false;
+      const data = this.getStore().get();
 
-      if (data?.pendingSession) {
-        if (this.logManager) {
-          try {
-            await this.logManager.appendSession(data.pendingSession);
-          } catch (e) {
-            console.error("Failed to log pending session:", e);
-          }
+      if (data.pendingSession) {
+        try {
+          await this.logManager?.appendSession(data.pendingSession);
+        } catch (error) {
+          console.error("Failed to log pending session:", error);
         }
-        delete data.pendingSession;
-        needsSave = true;
+        await this.getStore().removePendingSession();
       }
 
-      const persistedState: PersistedTimerState | null = data?.timerState || null;
-
-      if (persistedState && persistedState.state.isRunning) {
-        const hoursSinceClose = (Date.now() - persistedState.timestamp) / (1000 * 60 * 60);
-
-        if (hoursSinceClose > 24) {
-          const pState = persistedState.state;
-          const elapsedSeconds = pState.totalSeconds - pState.remainingSeconds;
-          const incompleteSession: SessionData = {
-            date: new Date(persistedState.timestamp).toISOString().split('T')[0],
-            startTime: pState.startTime
-              ? new Date(pState.startTime).toTimeString().split(' ')[0]
-              : "00:00:00",
-            endTime: new Date(persistedState.timestamp).toTimeString().split(' ')[0],
-            duration: Math.max(1, Math.floor(elapsedSeconds / 60)),
-            taskName: pState.taskName,
-            status: "incomplete",
-            sessionType: pState.sessionType,
-          };
-
-          if (this.logManager) {
-            await this.logManager.appendSession(incompleteSession);
-          }
-
-          delete data.timerState;
-          needsSave = true;
-        } else if (this.timerManager) {
-          this.timerManager.loadPersistedState(persistedState.state);
-          this.timerManager.resumeInterval();
-
-          const remaining = this.timerManager.getRemainingTime();
-          const timerState = this.timerManager.getState();
-
-          if (this.sidebarView) {
-            this.sidebarView.updateTimerDisplay(remaining, timerState.totalSeconds);
-            this.sidebarView.updateProgress(remaining, timerState.totalSeconds);
-            this.sidebarView.updateControlButtons(timerState);
-            this.sidebarView.updateSessionUI(timerState.sessionType, timerState.taskName);
-          }
-
-          new Notice(`🔄 Timer restored: ${timerState.taskName}`, 5000);
-          console.log("Timer restored:", timerState.taskName);
-        }
+      const stored = data.timerState;
+      if (!stored || !stored.state.isRunning) {
+        return;
       }
 
-      if (needsSave) {
-        await this.saveData(data);
+      const hoursSinceClose = (Date.now() - stored.timestamp) / (1000 * 60 * 60);
+
+      if (hoursSinceClose > 24) {
+        const persisted = stored.state;
+        const elapsedSeconds = persisted.totalSeconds - persisted.remainingSeconds;
+        const incompleteSession: SessionData = {
+          date: formatIsoDate(new Date(stored.timestamp)),
+          startTime: persisted.startTime
+            ? formatClockTime(new Date(persisted.startTime))
+            : "00:00:00",
+          endTime: formatClockTime(new Date(stored.timestamp)),
+          duration: Math.max(1, Math.floor(elapsedSeconds / 60)),
+          taskName: persisted.taskName,
+          status: "incomplete",
+          sessionType: persisted.sessionType,
+        };
+
+        await this.logManager?.appendSession(incompleteSession);
+        await this.getStore().removeTimerState();
+        return;
+      }
+
+      this.timerManager?.loadPersistedState(stored.state);
+      this.timerManager?.resumeInterval();
+
+      if (this.timerManager) {
+        const remaining = this.timerManager.getRemainingTime();
+        const timerState = this.timerManager.getState();
+
+        if (this.sidebarView) {
+          this.sidebarView.updateTimerDisplay(remaining);
+          this.sidebarView.updateProgress(remaining, timerState.totalSeconds);
+          this.sidebarView.updateControlButtons(timerState);
+          this.sidebarView.updateSessionUI(timerState.sessionType, timerState.taskName);
+        }
+
+        new Notice(`🔄 Timer restored: ${timerState.taskName}`, 5000);
       }
     } catch (error) {
       console.error("Failed to check incomplete session", error);
@@ -349,27 +440,16 @@ export default class PomodoroPlugin extends Plugin {
   }
 
   // Save timer state for recovery
-  private async saveTimerState(state: TimerState): Promise<void> {
+  private async saveTimerState(state: TimerState | PersistedTimerState): Promise<void> {
     try {
-      const data = await this.loadData();
-      const startTimeStr = state.startTime
-        ? (typeof state.startTime === "string" ? state.startTime : state.startTime.toISOString())
-        : null;
-      const pauseStartTimeStr = state.pauseStartTime
-        ? (typeof state.pauseStartTime === "string" ? state.pauseStartTime : state.pauseStartTime.toISOString())
-        : null;
-      const persistedState: PersistedTimerState = {
-        state: {
-          ...state,
-          startTime: startTimeStr,
-          pauseStartTime: pauseStartTimeStr,
-        },
-        timestamp: Date.now(),
+      const serialized: PersistedTimerState = {
+        ...state,
+        startTime: this.toIsoString(state.startTime),
+        pauseStartTime: this.toIsoString(state.pauseStartTime),
       };
-      
-      await this.saveData({
-        ...data,
-        timerState: persistedState,
+
+      await this.getStore().update({
+        timerState: { state: serialized, timestamp: Date.now() },
       });
     } catch (error) {
       console.error("Failed to save timer state", error);
@@ -380,14 +460,26 @@ export default class PomodoroPlugin extends Plugin {
   // Clear persisted timer state
   private async clearTimerState(): Promise<void> {
     try {
-      const data = await this.loadData();
-      if (data?.timerState) {
-        delete data.timerState;
-        await this.saveData(data);
-      }
+      await this.getStore().removeTimerState();
     } catch (error) {
       console.error("Failed to clear timer state", error);
-      // Non-critical error - don't show Notice to user
     }
+  }
+
+  private toIsoString(value: Date | string | null): string | null {
+    if (!value) {
+      return null;
+    }
+    return typeof value === "string" ? value : value.toISOString();
+  }
+
+  private getStore(): PluginStore {
+    if (!this.store) {
+      this.store = new PluginStore({
+        load: () => this.loadData(),
+        save: (data) => this.saveData(data),
+      });
+    }
+    return this.store;
   }
 }

@@ -12,6 +12,9 @@ module.exports = {
     'src/**/*.ts',
     '!src/**/*.test.ts',
     '!src/**/*.spec.ts',
+    '!src/__tests__/**',
+    '!src/__mocks__/**',
+    '!src/__test_helpers__/**',
   ],
   coverageThreshold: {
     global: {

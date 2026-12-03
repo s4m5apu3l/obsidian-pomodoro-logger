@@ -1,6 +1,6 @@
 # Pomodoro Logger for Obsidian
 
-A beautiful Pomodoro timer plugin with session logging, statistics, and notifications. Track your focus sessions and analyze productivity.
+A beautiful Pomodoro timer plugin with session logging, statistics, notifications, six sidebar themes and a Wim Hof breathing mode. Track your focus sessions and analyze productivity.
 
 ![Pomodoro Logger](pomodor-screen.png)
 
@@ -10,8 +10,10 @@ A beautiful Pomodoro timer plugin with session logging, statistics, and notifica
 - ⏯️ Start/Pause/Resume/Stop controls
 - 📝 Task name input with validation
 - ⚙️ Configurable work (1-120 min) and break (1-60 min) durations
-- 📊 Statistics - today, this week, this month
-- 📋 Session log in Markdown table format
+- 🌬️ Wim Hof breathing mode: paced breaths, retention hold, recovery breath, configurable rounds
+- 🎨 Six sidebar themes: carbon, light, sand, terminal, ocean, plum
+- 📊 Statistics - today, this week, this month, plus breathing sessions
+- 📋 Session log in Markdown table format with a session type column
 - 🔔 Visual notifications and optional sound alerts
 - 💾 Auto-save timer state - resumes after app restart
 
@@ -26,7 +28,7 @@ A beautiful Pomodoro timer plugin with session logging, statistics, and notifica
 ### Manual
 1. Clone this repo
 2. Run `npm install && npm run build`
-3. Copy `main.js`, `manifest.json`, and `styles.css` to your vault's `.obsidian/plugins/obsidian-pomodoro-logger/` folder
+3. Copy `dist/main.js`, `dist/manifest.json`, and `dist/styles.css` to your vault's `.obsidian/plugins/obsidian-pomodoro-logger/` folder
 
 ## Usage
 
@@ -35,15 +37,27 @@ A beautiful Pomodoro timer plugin with session logging, statistics, and notifica
 3. Click **start** to begin focusing
 4. Take breaks when the timer completes
 5. View your statistics and session history
+6. Switch to **breath** for a Wim Hof round, or click the palette button to change the theme
+
+Breathing settings (breaths per round, rounds, pace, retention limit, recovery) live in **Settings → Pomodoro Logger**.
 
 ## Session Log
 
 Sessions are saved to `pomodoro-log.md` in your vault root:
 
-| Date | Start Time | Duration (min) | Task | Status |
-|------|------------|----------------|------|--------|
-| 2024-01-15 | 09:00:00 | 25 | Writing | completed |
-| 2024-01-15 | 09:30:00 | 5 | Break | completed |
+| Date | Start Time | End Time | Duration | Task | Status | Type |
+|------|------------|----------|----------|------|--------|------|
+| 2024-01-15 | 09:00:00 | 09:25:00 | 25 | Writing | completed | work |
+| 2024-01-15 | 09:30:00 | 09:35:00 | 5 | Break | completed | break |
+| 2024-01-15 | 09:40:00 | 09:46:00 | 6 | breathing · 3 rounds | completed | breathing |
+
+Older logs without the `Type` column keep working: those rows count as work sessions, and the header is upgraded on the next write.
+
+## Development
+
+- `npm run dev` watches and rebuilds into `dist/`
+- `npm run build` type-checks and builds into `dist/`
+- `npm test` runs Jest
 
 ## License
 

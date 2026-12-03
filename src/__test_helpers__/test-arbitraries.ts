@@ -10,9 +10,11 @@ import * as fc from "fast-check";
 import {
 	SessionData,
 	PomodoroSettings,
+	SessionType,
 	TimerState,
 	Statistics,
 	PeriodStats,
+	ThemeId,
 } from "../types";
 
 /**
@@ -93,9 +95,10 @@ export const sessionDataArbitrary: fc.Arbitrary<SessionData> = fc.record({
 	duration: fc.integer({ min: 1, max: 120 }),
 	taskName: fc
 		.string({ minLength: 1, maxLength: 100 })
-		.filter((s) => s.trim().length > 0)
+		.filter((s) => s.trim().length > 0 && !/[\r\n]/.test(s))
 		.map((s) => s.trim()),
 	status: fc.constantFrom("completed" as const, "incomplete" as const),
+	sessionType: fc.constantFrom<SessionType>("work", "break", "breathing"),
 });
 
 /**
@@ -115,6 +118,23 @@ export const settingsArbitrary: fc.Arbitrary<PomodoroSettings> = fc.record({
 		.string({ minLength: 1, maxLength: 50 })
 		.map((s) => s.replace(/[^a-zA-Z0-9-_]/g, "") || "log")
 		.map((s) => `${s}.md`),
+	theme: fc.constantFrom<ThemeId>(
+		"carbon",
+		"light",
+		"sand",
+		"terminal",
+		"ocean",
+		"plum",
+	),
+	breathing: fc.record({
+		breathsPerRound: fc.integer({ min: 5, max: 60 }),
+		inhaleSeconds: fc.integer({ min: 1, max: 10 }),
+		exhaleSeconds: fc.integer({ min: 1, max: 10 }),
+		retentionSeconds: fc.option(fc.integer({ min: 5, max: 300 }), { nil: null }),
+		recoverySeconds: fc.integer({ min: 5, max: 60 }),
+		rounds: fc.integer({ min: 1, max: 10 }),
+		soundCues: fc.boolean(),
+	}),
 });
 
 /**
@@ -232,8 +252,9 @@ export function sessionDataWithStatusArbitrary(
 		duration: fc.integer({ min: 1, max: 120 }),
 		taskName: fc
 			.string({ minLength: 1, maxLength: 100 })
-			.filter((s) => s.trim().length > 0)
+			.filter((s) => s.trim().length > 0 && !/[\r\n]/.test(s))
 			.map((s) => s.trim()),
 		status: fc.constant(status),
+		sessionType: fc.constantFrom<SessionType>("work", "break", "breathing"),
 	});
 }
